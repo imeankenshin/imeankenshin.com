@@ -1,0 +1,191 @@
+---
+/**
+ * 「リンク」ブロックの描画。表示方法は 3 通り（display.ts）。
+ *   mention  … ファビコン・サイト名・タイトルを 1 行で
+ *   url      … URL をそのままリンクに
+ *   bookmark … 画像・タイトル・説明・URL のカード
+ * リンク先の情報が取れなかったときは、どの表示方法でも URL だけで表示する。
+ */
+import { getLinkMetadata, parseHttpUrl } from "@/utils/link-metadata";
+import { toLinkDisplay } from "./display";
+
+interface Props {
+	node: { id?: unknown; display?: unknown };
+}
+
+const { node } = Astro.props;
+const url = parseHttpUrl(node.id);
+const requested = toLinkDisplay(node.display);
+const metadata = url && requested !== "url" ? await getLinkMetadata(url.href, Astro.request) : null;
+// リンク先の情報が取れなかったら（PDF や落ちているサイトなど）、URL 表示にする
+const display = metadata ? requested : "url";
+
+const host = url?.hostname.replace(/^www\./, "");
+const title = metadata?.title;
+// 画像が読めなかったら消す（壊れた画像のアイコンを出さない）
+const removeOnError = "this.remove()";
+---
+
+{url && display === "mention" && (
+	<p class="link-mention">
+		<a href={url.href}>
+			{metadata?.icon && (
+				<img
+					class="icon"
+					src={metadata.icon}
+					alt=""
+					width="20"
+					height="20"
+					loading="lazy"
+					decoding="async"
+					referrerpolicy="no-referrer"
+					onerror={removeOnError}
+				/>
+			)}
+			{title && <span class="host">{host}</span>}
+			<span class="title">{title ?? url.href}</span>
+		</a>
+	</p>
+)}
+
+{url && display === "url" && (
+	<p class="link-url">
+		<a href={url.href}>{url.href}</a>
+	</p>
+)}
+
+{url && display === "bookmark" && (
+	<a class="link-bookmark" href={url.href}>
+		{metadata?.image && (
+			<img
+				class="cover"
+				src={metadata.image}
+				alt=""
+				loading="lazy"
+				decoding="async"
+				referrerpolicy="no-referrer"
+				onerror={removeOnError}
+			/>
+		)}
+		<span class="body">
+			{metadata?.icon && (
+				<img
+					class="icon"
+					src={metadata.icon}
+					alt=""
+					width="20"
+					height="20"
+					loading="lazy"
+					decoding="async"
+					referrerpolicy="no-referrer"
+					onerror={removeOnError}
+				/>
+			)}
+			<span class="title">{title ?? host}</span>
+			{metadata?.description && <span class="description">{metadata.description}</span>}
+			<span class="url">{url.href}</span>
+		</span>
+	</a>
+)}
+
+<style>
+	.icon {
+		width: 1.25rem;
+		height: 1.25rem;
+		border-radius: 4px;
+		object-fit: contain;
+	}
+
+	/* メンション */
+	.link-mention a {
+		text-decoration: none;
+	}
+	.link-mention .icon {
+		display: inline-block;
+		margin-right: 0.375rem;
+		vertical-align: -0.25em;
+	}
+	.link-mention .host {
+		margin-right: 0.375rem;
+		color: var(--muted);
+	}
+	.link-mention .title {
+		color: var(--fg);
+		font-weight: 500;
+		text-decoration: underline;
+		text-decoration-color: var(--line-strong);
+		text-decoration-thickness: 1px;
+		text-underline-offset: 0.25em;
+	}
+	.link-mention a:hover .title {
+		text-decoration-color: currentColor;
+	}
+
+	/* ブックマーク */
+	.link-bookmark {
+		display: flex;
+		margin: 1.5rem 0;
+		overflow: hidden;
+		border: 1px solid var(--line-strong);
+		border-radius: 12px;
+		color: inherit;
+		text-decoration: none;
+		transition: background-color 0.15s;
+	}
+	.link-bookmark:hover {
+		background: var(--color-bg-subtle);
+	}
+	.link-bookmark .cover {
+		flex: none;
+		width: 32%;
+		max-width: 14rem;
+		min-height: 100%;
+		object-fit: cover;
+		border-radius: 0;
+		background: var(--color-surface);
+	}
+	.link-bookmark .body {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		gap: 0.25rem;
+		min-width: 0;
+		padding: 1rem 1.25rem;
+		line-height: 1.6;
+	}
+	.link-bookmark .icon {
+		margin-bottom: 0.125rem;
+	}
+	.link-bookmark .title {
+		overflow: hidden;
+		color: var(--fg);
+		font-weight: 500;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.link-bookmark .description {
+		display: -webkit-box;
+		overflow: hidden;
+		font-size: 0.8125rem;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+	}
+	.link-bookmark .url {
+		overflow: hidden;
+		margin-top: auto;
+		padding-top: 0.5rem;
+		color: var(--muted);
+		font-size: 0.75rem;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	@media (max-width: 30rem) {
+		.link-bookmark .cover {
+			width: 6rem;
+		}
+		.link-bookmark .body {
+			padding: 0.75rem 1rem;
+		}
+	}
+</style>
