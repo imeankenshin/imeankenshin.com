@@ -1,4 +1,5 @@
 import { defineMiddleware } from "astro:middleware";
+import { LINK_PREVIEW_USER_AGENT } from "./utils/link-metadata";
 import { canonicalizeHomeInSitemap } from "./utils/sitemap";
 
 // Route rules also match failed renders. Run after the page and layout have
@@ -11,7 +12,15 @@ export const onRequest = defineMiddleware(async (context, next) => {
 	const isPreview =
 		context.url.searchParams.has("_preview") || context.url.searchParams.has("_edit");
 	// robots.txt can return a permissive fallback with status 200 on DB failure.
-	if (response.status >= 400 || isPreview || context.url.pathname === "/robots.txt") {
+	// リンク先情報の取得（src/utils/link-metadata.ts）がこのサイト自身を読みに来たときは、
+	// 再帰しないようリンクブロックを URL だけで描画している。その HTML を読者向けに保存しない。
+	const isLinkPreviewFetch = context.request.headers.get("User-Agent") === LINK_PREVIEW_USER_AGENT;
+	if (
+		response.status >= 400 ||
+		isPreview ||
+		isLinkPreviewFetch ||
+		context.url.pathname === "/robots.txt"
+	) {
 		context.cache?.set(false);
 		// Redirects and fetched responses may have immutable headers in workerd.
 		const uncached = new Response(response.body, response);

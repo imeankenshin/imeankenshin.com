@@ -84,6 +84,15 @@ export default defineConfig({
 			database: hyperdrive({ binding: "HYPERDRIVE" }),
 			storage: r2({ binding: "MEDIA" }),
 			plugins: [
+				// 本文の「リンク」ブロック（メンション・URL・ブックマーク）。詳細は plugin.ts 冒頭のコメント
+				{
+					id: "link-card",
+					version: "1.0.0",
+					entrypoint: fileURLToPath(new URL("./src/plugins/link-card/plugin.ts", import.meta.url)),
+					componentsEntry: fileURLToPath(
+						new URL("./src/plugins/link-card/components.ts", import.meta.url),
+					),
+				},
 				// og:title / twitter:title を <title> と揃える
 				{
 					id: "og-title",
