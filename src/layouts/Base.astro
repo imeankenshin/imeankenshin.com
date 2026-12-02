@@ -9,8 +9,8 @@ import CloudflareWebAnalytics from "@/components/CloudflareWebAnalytics.astro";
 import "@/styles/theme.css";
 
 interface Props {
-	title: string;
-	pageTitle?: string | null;
+	/** ページ名。サイト名は付けない（区切り文字とサイト名はここで付ける）。省略するとサイト名だけになる */
+	title?: string | null;
 	description?: string | null;
 	image?: string | null;
 	canonical?: string | null;
@@ -23,7 +23,6 @@ interface Props {
 
 const {
 	title,
-	pageTitle,
 	description,
 	image,
 	canonical,
@@ -45,12 +44,11 @@ const AUTHOR_NAME = "Kenshin Omura";
 // ヘッダー左上のロゴ文字。ページタイトル用のサイト名（Settings の title）とは別にドメイン名を出す
 const HEADER_WORDMARK = "imeankenshin.com";
 
-const { siteTitle, siteTagline, siteLogo, useDefaultFavicon } = resolveStarterSiteIdentity(
-	settingsResult.data,
-);
-const titleIncludesSiteName =
-	title === siteTitle || title.endsWith(` | ${siteTitle}`) || title.endsWith(` — ${siteTitle}`);
-const fullTitle = titleIncludesSiteName ? title : `${title} — ${siteTitle}`;
+const { siteTitle, siteTagline, siteLogo, useDefaultFavicon, titleSeparator } =
+	resolveStarterSiteIdentity(settingsResult.data);
+// <title> と og:title（src/plugins/og-title.ts）に使う
+const fullTitle =
+	title && title !== siteTitle ? `${title}${titleSeparator}${siteTitle}` : siteTitle;
 const pageDescription = description ?? siteTagline;
 // ロゴがトップへのリンクを兼ねるので、メニューのトップ（"/"）へのリンクはヘッダーに出さない
 const navItems = (menuResult.data?.items ?? []).filter((item) => item.url !== "/");
@@ -65,7 +63,7 @@ const pageCtx = createPublicPageContext({
 	pageType,
 	articleMeta,
 	title: fullTitle,
-	pageTitle: pageTitle ?? title,
+	pageTitle: title || siteTitle,
 	description: pageDescription,
 	canonical,
 	image,

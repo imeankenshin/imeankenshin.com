@@ -2,6 +2,7 @@ import cloudflare from "@astrojs/cloudflare";
 import { cacheCloudflare } from "@astrojs/cloudflare/cache";
 import react from "@astrojs/react";
 import { hyperdrive, r2 } from "@emdash-cms/cloudflare";
+import { fileURLToPath } from "node:url";
 import { defineConfig, fontProviders } from "astro/config";
 import emdash from "emdash/astro";
 import { viteDevtoolsAstroBuild } from "./scripts/vite-devtools-astro-build.mjs";
@@ -87,8 +88,16 @@ export default defineConfig({
 				{
 					id: "link-card",
 					version: "1.0.0",
-					entrypoint: "/src/plugins/link-card/plugin.ts",
-					componentsEntry: "/src/plugins/link-card/components.ts",
+					entrypoint: fileURLToPath(new URL("./src/plugins/link-card/plugin.ts", import.meta.url)),
+					componentsEntry: fileURLToPath(
+						new URL("./src/plugins/link-card/components.ts", import.meta.url),
+					),
+				},
+				// og:title / twitter:title を <title> と揃える
+				{
+					id: "og-title",
+					version: "1.0.0",
+					entrypoint: fileURLToPath(new URL("./src/plugins/og-title.ts", import.meta.url)),
 				},
 			],
 		}),

@@ -4,14 +4,12 @@ import {
 	getEmDashCollection,
 	getSeoMeta,
 	decodeSlug,
-	getSiteSettings,
 	extractPlainText,
 } from "emdash";
 import { Image, PortableText } from "emdash/ui";
 import Base from "@/layouts/Base.astro";
 import AnchoredBlock from "@/components/AnchoredBlock.astro";
 import TableOfContents from "@/components/TableOfContents.astro";
-import { resolveStarterSiteIdentity } from "@/utils/site-identity";
 import { formatDate } from "@/utils/date";
 import { getTocHeadings, provideHeadingAnchors } from "@/utils/toc";
 
@@ -57,21 +55,15 @@ async function findNeighbor(direction: "older" | "newer") {
 	return undefined;
 }
 
-const [older, newer, settings] = await Promise.all([
-	findNeighbor("older"),
-	findNeighbor("newer"),
-	getSiteSettings(),
-]);
+const [older, newer] = await Promise.all([findNeighbor("older"), findNeighbor("newer")]);
 
 if (Astro.cache?.enabled) {
 	Astro.cache.set(cacheHint);
 	for (const hint of neighborCacheHints) Astro.cache.set(hint);
 }
-const { siteTitle } = resolveStarterSiteIdentity(settings);
 
-// SEO meta from content fields
+// SEO meta from content fields。seo.title はページ名だけ（siteTitle を渡さない）。区切り文字とサイト名は Base.astro が付ける
 const seo = getSeoMeta(post, {
-	siteTitle,
 	siteUrl: Astro.url.origin,
 	path: Astro.url.pathname.replace(/\/$/, ""),
 });
@@ -90,7 +82,6 @@ provideHeadingAnchors(Astro.request, headings);
 
 <Base
 	title={seo.title}
-	pageTitle={seo.ogTitle}
 	description={seo.description}
 	canonical={seo.canonical}
 	image={seo.ogImage}
