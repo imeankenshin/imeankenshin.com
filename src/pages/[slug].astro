@@ -1,10 +1,9 @@
 ---
-import { getEmDashEntry, getSeoMeta, decodeSlug, getSiteSettings } from "emdash";
+import { getEmDashEntry, getSeoMeta, decodeSlug } from "emdash";
 import { PortableText } from "emdash/ui";
 import Base from "@/layouts/Base.astro";
 import AnchoredBlock from "@/components/AnchoredBlock.astro";
 import TableOfContents from "@/components/TableOfContents.astro";
-import { resolveStarterSiteIdentity } from "@/utils/site-identity";
 import { getTocHeadings, provideHeadingAnchors } from "@/utils/toc";
 
 const slug = decodeSlug(Astro.params.slug);
@@ -30,10 +29,9 @@ if (!page) {
 }
 
 if (Astro.cache?.enabled) Astro.cache.set(cacheHint);
-const { siteTitle } = resolveStarterSiteIdentity(await getSiteSettings());
 
+// seo.title はページ名だけ（siteTitle を渡さない）。区切り文字とサイト名は Base.astro が付ける
 const seo = getSeoMeta(page, {
-	siteTitle,
 	siteUrl: Astro.url.origin,
 	path: Astro.url.pathname.replace(/\/$/, ""),
 });
@@ -45,7 +43,6 @@ provideHeadingAnchors(Astro.request, headings);
 
 <Base
 	title={seo.title}
-	pageTitle={seo.ogTitle}
 	description={seo.description}
 	canonical={seo.canonical}
 	content={{ collection: "pages", id: page.data.id, slug }}

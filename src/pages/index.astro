@@ -1,5 +1,5 @@
 ---
-import { getEmDashEntry, getMenuWithCacheHint, getSiteSettings } from "emdash";
+import { getEmDashEntry, getMenuWithCacheHint, getSeoMeta, getSiteSettings } from "emdash";
 import { PortableText } from "emdash/ui";
 import Base from "@/layouts/Base.astro";
 import { resolveStarterSiteIdentity } from "@/utils/site-identity";
@@ -40,7 +40,7 @@ function iconFor(url: string) {
 ---
 
 <Base
-	title={siteTitle}
+	title={home ? getSeoMeta(home).title : undefined}
 	description={siteTagline}
 	canonical={new URL("/", Astro.url).href}
 	content={home ? { collection: "pages", id: home.data.id, slug: "home" } : undefined}
