@@ -2,6 +2,7 @@ import cloudflare from "@astrojs/cloudflare";
 import { cacheCloudflare } from "@astrojs/cloudflare/cache";
 import react from "@astrojs/react";
 import { hyperdrive, r2 } from "@emdash-cms/cloudflare";
+import { fileURLToPath } from "node:url";
 import { defineConfig, fontProviders } from "astro/config";
 import emdash from "emdash/astro";
 import { viteDevtoolsAstroBuild } from "./scripts/vite-devtools-astro-build.mjs";
@@ -82,6 +83,14 @@ export default defineConfig({
 			toolbar: "client",
 			database: hyperdrive({ binding: "HYPERDRIVE" }),
 			storage: r2({ binding: "MEDIA" }),
+			plugins: [
+				// og:title / twitter:title を <title> と揃える
+				{
+					id: "og-title",
+					version: "1.0.0",
+					entrypoint: fileURLToPath(new URL("./src/plugins/og-title.ts", import.meta.url)),
+				},
+			],
 		}),
 	],
 	devToolbar: { enabled: false },
