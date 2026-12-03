@@ -1,0 +1,127 @@
+---
+/**
+ * 「吹き出し」ブロックの描画。iOS のメッセージのように、アバターと吹き出しを左右どちらかに寄せる。
+ * 吹き出しの色は今はグレーだけ。
+ * 同じ側の吹き出しが続くときは間を詰める（アバターと尻尾は吹き出しごとに出す）。
+ */
+import { toAvatarSrc, toMessageSide } from "./message";
+
+interface Props {
+	node: { text?: unknown; avatar?: unknown; side?: unknown };
+}
+
+const { node } = Astro.props;
+const text = typeof node.text === "string" ? node.text.trim() : "";
+const avatar = toAvatarSrc(node.avatar);
+const side = toMessageSide(node.side);
+// 画像が読めなかったら消す（壊れた画像のアイコンを出さない）
+const removeOnError = "this.remove()";
+---
+
+{text && (
+	<div class="message" data-side={side}>
+		{avatar && (
+			<img
+				class="avatar"
+				src={avatar}
+				alt=""
+				width="64"
+				height="64"
+				loading="lazy"
+				decoding="async"
+				referrerpolicy="no-referrer"
+				onerror={removeOnError}
+			/>
+		)}
+		<p class="bubble">{text}</p>
+	</div>
+)}
+
+<style>
+	.message {
+		--bubble-bg: #e9e9eb;
+		--bubble-fg: #000;
+		--avatar-size: 2rem;
+		--tail-gap: 0.75rem; /* アバターと吹き出しの間。尻尾（10px はみ出す）がアバターに掛からない幅にする */
+
+		display: flex;
+		align-items: flex-end;
+		gap: var(--tail-gap);
+		margin: 1.5rem 0;
+	}
+	@media (prefers-color-scheme: dark) {
+		.message {
+			--bubble-bg: #3a3a3c;
+			--bubble-fg: #fff;
+		}
+	}
+	.message[data-side="right"] {
+		flex-direction: row-reverse;
+	}
+
+	/* 会話として続けて並べたとき、吹き出しの間を詰める */
+	.message:has(+ .message) {
+		margin-bottom: 0.5rem;
+	}
+	.message + .message {
+		margin-top: 0.5rem;
+	}
+
+	.avatar {
+		flex: none;
+		width: var(--avatar-size);
+		height: var(--avatar-size);
+		border-radius: 50%;
+		object-fit: cover;
+		background: var(--color-surface);
+	}
+
+	/* 吹き出しの形は https://samuelkraft.com/blog/ios-chat-bubbles-css を参考にした */
+	.bubble {
+		position: relative;
+		max-width: min(75%, 28rem);
+		margin: 0;
+		padding: 0.5rem 0.875rem;
+		border-radius: 1.15rem;
+		background: var(--bubble-bg);
+		color: var(--bubble-fg);
+		font-size: 1rem;
+		line-height: 1.5;
+		overflow-wrap: anywhere;
+		white-space: pre-line; /* 入力した改行をそのまま出す */
+	}
+	/* 尻尾。::before が吹き出し色の三日月、::after がページの背景色でその内側を削る */
+	.bubble::before,
+	.bubble::after {
+		content: "";
+		position: absolute;
+		bottom: -0.1rem;
+		height: 1rem;
+	}
+	.message[data-side="left"] .bubble::before {
+		left: -0.35rem;
+		border-left: 1rem solid var(--bubble-bg);
+		border-bottom-right-radius: 0.8rem 0.7rem;
+		transform: translate(0, -0.1rem);
+	}
+	.message[data-side="left"] .bubble::after {
+		left: 20px;
+		width: 10px;
+		border-bottom-right-radius: 0.5rem;
+		background: var(--bg);
+		transform: translate(-30px, -2px);
+	}
+	.message[data-side="right"] .bubble::before {
+		right: -0.35rem;
+		border-right: 1rem solid var(--bubble-bg);
+		border-bottom-left-radius: 0.8rem 0.7rem;
+		transform: translate(0, -0.1rem);
+	}
+	.message[data-side="right"] .bubble::after {
+		right: -40px;
+		width: 10px;
+		border-bottom-left-radius: 0.5rem;
+		background: var(--bg);
+		transform: translate(-30px, -2px);
+	}
+</style>
