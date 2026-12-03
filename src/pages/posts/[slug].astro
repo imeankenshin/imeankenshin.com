@@ -9,6 +9,7 @@ import {
 import { Image, PortableText } from "emdash/ui";
 import Base from "@/layouts/Base.astro";
 import AnchoredBlock from "@/components/AnchoredBlock.astro";
+import { extractMessageBubbleText } from "@/plugins/message-bubble/message";
 import TableOfContents from "@/components/TableOfContents.astro";
 import { formatDate } from "@/utils/date";
 import { getTocHeadings, provideHeadingAnchors } from "@/utils/toc";
@@ -68,8 +69,11 @@ const seo = getSeoMeta(post, {
 	path: Astro.url.pathname.replace(/\/$/, ""),
 });
 
-// 日本語は 1 分あたり約 500 文字で読了時間を見積もる
-const readingMinutes = Math.max(1, Math.round(extractPlainText(post.data.content).length / 500));
+// 日本語は 1 分あたり約 500 文字で読了時間を見積もる。
+// extractPlainText は吹き出しブロックを読まないので、そのテキストを足す
+const readingChars =
+	extractPlainText(post.data.content).length + extractMessageBubbleText(post.data.content).length;
+const readingMinutes = Math.max(1, Math.round(readingChars / 500));
 
 // Taxonomy terms are already hydrated onto the entry by getEmDashEntry.
 const tags = post.data.terms?.tag ?? [];

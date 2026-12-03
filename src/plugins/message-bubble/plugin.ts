@@ -1,8 +1,8 @@
 /**
  * 本文に「吹き出し」ブロック（iOS のメッセージ風）を足す EmDash のネイティブプラグイン。
  *
- * エディタで「/」→「吹き出し」を選び、アバター画像・テキスト・寄せる側を入れる。
- * 保存される Portable Text は { _type: "messageBubble", avatar: 画像 URL, text: 本文, side: "left" | "right" }。
+ * エディタで「/」→「吹き出し」を選び、寄せる側・名前（任意）・テキスト・アバター画像を入れる。
+ * 保存される Portable Text は { _type: "messageBubble", side: "left" | "right", name: 名前, text: 本文, avatar: 画像 URL }。
  * サイト側の描画は components.ts の MessageBubble.astro（astro.config.mjs の componentsEntry）。
  */
 import { definePlugin } from "emdash";
@@ -29,6 +29,13 @@ export function createPlugin() {
 								label,
 								value,
 							})),
+						},
+						{
+							type: "text_input",
+							action_id: "name",
+							label: "名前（アバターで話し手を区別するなら入力）",
+							// アバターは読み上げられない（alt が空）ので、話し手の区別は名前で伝える
+							placeholder: "空なら表示しない",
 						},
 						{
 							type: "text_input",
