@@ -1,0 +1,179 @@
+---
+/**
+ * 「吹き出し」ブロックの描画。iOS のメッセージのように、アバターと吹き出しを左右どちらかに寄せる。
+ * 吹き出しの色は今はグレーだけ。
+ * 名前があれば吹き出しの上に出す。なければ見た目には出さず、読み上げ用に「相手」「自分」を入れる。
+ * 同じ側の吹き出しが続くときは間を詰める（アバターと尻尾は吹き出しごとに出す）。
+ */
+import { Image } from "emdash/ui";
+import { MESSAGE_SPEAKER_FALLBACK, toAvatarSrc, toMessageSide } from "./message";
+
+interface Props {
+	node: { side?: unknown; name?: unknown; text?: unknown; avatar?: unknown };
+}
+
+const { node } = Astro.props;
+const text = typeof node.text === "string" ? node.text.trim() : "";
+// アバターは <Image> で表示サイズ（2 倍の 64px）に縮めて配信する。サイトのメディアは元画像が大きくても重くならない
+const avatar = toAvatarSrc(node.avatar);
+const side = toMessageSide(node.side);
+const name = typeof node.name === "string" ? node.name.trim() : "";
+// 画像が読めなかったら消す（壊れた画像のアイコンを出さない）
+const removeOnError = "this.remove()";
+---
+
+{text && (
+	<div class="message" data-side={side}>
+		{avatar && (
+			<Image
+				image={avatar}
+				class="avatar"
+				alt=""
+				width={64}
+				height={64}
+				placeholder={false}
+				referrerpolicy="no-referrer"
+				onerror={removeOnError}
+			/>
+		)}
+		{/* 段落ごとに読み上げても話し手が分かるよう、名前と本文を 1 つの段落にする */}
+		<p class="content">
+			<span class:list={["name", !name && "sr-only"]}>
+				{name || MESSAGE_SPEAKER_FALLBACK[side]}
+				<span class="sr-only">：</span>
+			</span>
+			<span class="bubble">{text}</span>
+		</p>
+	</div>
+)}
+
+<style>
+	.message {
+		--bubble-bg: #e9e9eb;
+		--bubble-fg: #000;
+		--avatar-size: 2rem;
+		--tail-gap: 0.75rem; /* アバターと吹き出しの間。尻尾（10px はみ出す）がアバターに掛からない幅にする */
+
+		display: flex;
+		align-items: flex-end;
+		gap: var(--tail-gap);
+		margin: 1.5rem 0;
+	}
+	@media (prefers-color-scheme: dark) {
+		.message {
+			--bubble-bg: #3a3a3c;
+			--bubble-fg: #fff;
+		}
+	}
+	.message[data-side="right"] {
+		flex-direction: row-reverse;
+	}
+
+	/* 会話として続けて並べたとき、吹き出しの間を詰める */
+	.message:has(+ .message) {
+		margin-bottom: 0.5rem;
+	}
+	.message + .message {
+		margin-top: 0.5rem;
+	}
+
+	/* <Image> の中の <img> なので、このコンポーネントのスコープが付かない */
+	.message :global(.avatar) {
+		flex: none;
+		width: var(--avatar-size);
+		height: var(--avatar-size);
+		border-radius: 50%;
+		object-fit: cover;
+		background: var(--color-surface);
+	}
+
+	.content {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		min-width: 0;
+		max-width: min(75%, 28rem);
+		margin: 0;
+	}
+	.message[data-side="right"] .content {
+		align-items: flex-end;
+	}
+	.name {
+		margin-bottom: 0.125rem;
+		padding-inline: 0.875rem;
+		color: var(--muted);
+		font-size: 0.75rem;
+		line-height: 1.4;
+	}
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		padding: 0;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+		border: 0;
+	}
+
+	/* 吹き出しの形は https://samuelkraft.com/blog/ios-chat-bubbles-css を参考にした */
+	.bubble {
+		position: relative;
+		max-width: 100%;
+		margin: 0;
+		padding: 0.5rem 0.875rem;
+		border-radius: 1.15rem;
+		background: var(--bubble-bg);
+		color: var(--bubble-fg);
+		font-size: 1rem;
+		line-height: 1.5;
+		overflow-wrap: anywhere;
+		white-space: pre-line; /* 入力した改行をそのまま出す */
+	}
+	/* 尻尾。::before が吹き出し色の三日月、::after がページの背景色でその内側を削る */
+	.bubble::before,
+	.bubble::after {
+		content: "";
+		position: absolute;
+		bottom: -0.1rem;
+		height: 1rem;
+	}
+	.message[data-side="left"] .bubble::before {
+		left: -0.35rem;
+		border-left: 1rem solid var(--bubble-bg);
+		border-bottom-right-radius: 0.8rem 0.7rem;
+		transform: translate(0, -0.1rem);
+	}
+	.message[data-side="left"] .bubble::after {
+		left: 20px;
+		width: 10px;
+		border-bottom-right-radius: 0.5rem;
+		background: var(--bg);
+		transform: translate(-30px, -2px);
+	}
+	.message[data-side="right"] .bubble::before {
+		right: -0.35rem;
+		border-right: 1rem solid var(--bubble-bg);
+		border-bottom-left-radius: 0.8rem 0.7rem;
+		transform: translate(0, -0.1rem);
+	}
+	.message[data-side="right"] .bubble::after {
+		right: -40px;
+		width: 10px;
+		border-bottom-left-radius: 0.5rem;
+		background: var(--bg);
+		transform: translate(-30px, -2px);
+	}
+
+	/* ハイコントラストモードでは背景色が消えて尻尾だけが残るので、尻尾を隠して枠線で囲む */
+	@media (forced-colors: active) {
+		.bubble {
+			border: 1px solid CanvasText;
+		}
+		.bubble::before,
+		.bubble::after {
+			display: none;
+		}
+	}
+</style>

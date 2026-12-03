@@ -93,6 +93,17 @@ export default defineConfig({
 						new URL("./src/plugins/link-card/components.ts", import.meta.url),
 					),
 				},
+				// 本文の「吹き出し」ブロック（iOS のメッセージ風）。詳細は plugin.ts 冒頭のコメント
+				{
+					id: "message-bubble",
+					version: "1.0.0",
+					entrypoint: fileURLToPath(
+						new URL("./src/plugins/message-bubble/plugin.ts", import.meta.url),
+					),
+					componentsEntry: fileURLToPath(
+						new URL("./src/plugins/message-bubble/components.ts", import.meta.url),
+					),
+				},
 				// og:title / twitter:title を <title> と揃える
 				{
 					id: "og-title",
