@@ -52,11 +52,11 @@ const removeOnError = "this.remove()";
 		--bubble-bg: #e9e9eb;
 		--bubble-fg: #000;
 		--avatar-size: 2rem;
-		--tail-gap: 0.75rem; /* アバターと吹き出しの間。尻尾（10px はみ出す）がアバターに掛からない幅にする */
+		--avatar-gap: 0.5rem; /* アバターと吹き出しの間 */
 
 		display: flex;
 		align-items: flex-end;
-		gap: var(--tail-gap);
+		gap: var(--avatar-gap);
 		margin: 1.5rem 0;
 	}
 	@media (prefers-color-scheme: dark) {
@@ -69,12 +69,12 @@ const removeOnError = "this.remove()";
 		flex-direction: row-reverse;
 	}
 
-	/* 会話として続けて並べたとき、吹き出しの間を詰める */
+	/* 会話として続けて並べたとき、吹き出しの間を詰める。尻尾が下に 7px はみ出すので、それより広くする */
 	.message:has(+ .message) {
-		margin-bottom: 0.5rem;
+		margin-bottom: 0.625rem;
 	}
 	.message + .message {
-		margin-top: 0.5rem;
+		margin-top: 0.625rem;
 	}
 
 	/* <Image> の中の <img> なので、このコンポーネントのスコープが付かない */
@@ -117,13 +117,23 @@ const removeOnError = "this.remove()";
 		border: 0;
 	}
 
-	/* 吹き出しの形は https://samuelkraft.com/blog/ios-chat-bubbles-css を参考にした */
 	.bubble {
+		/*
+		 * 尻尾の形。見本にした iOS のメッセージの吹き出しの画像と、輪郭の誤差が最小になるよう合わせた。
+		 * 1 単位は 1/16rem。左寄せの吹き出しの向きで、左下の角（半径 20）の上下 8 ずつの範囲を描く。
+		 * 内側の弧は角の丸みに外接する円で、先端は半径 1.25 で丸める
+		 */
+		--tail-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 16'%3E%3Cpath d='M8.33 4.24A5.42 5.42 0 0 1 8.74 12.72A1.25 1.25 0 0 0 10.22 14.74L21.02 8.24Q21.42 8 21.88 8V0Z'/%3E%3C/svg%3E");
+
 		position: relative;
+		/* 中身が狭くても角の丸みが縮まないようにする（縮むと尻尾とずれる）。そのとき文字は中央に置く */
+		display: grid;
+		justify-content: center;
+		min-width: 2.5rem;
 		max-width: 100%;
 		margin: 0;
 		padding: 0.5rem 0.875rem;
-		border-radius: 1.15rem;
+		border-radius: 1.25rem; /* 1 行のとき（高さ 2.5rem）に両端が半円になる。尻尾の形はこの半径に合わせてある */
 		background: var(--bubble-bg);
 		color: var(--bubble-fg);
 		font-size: 1rem;
@@ -131,39 +141,21 @@ const removeOnError = "this.remove()";
 		overflow-wrap: anywhere;
 		white-space: pre-line; /* 入力した改行をそのまま出す */
 	}
-	/* 尻尾。::before が吹き出し色の三日月、::after がページの背景色でその内側を削る */
-	.bubble::before,
+	/* 尻尾。吹き出し色の四角を尻尾の形で切り抜き、アバター側の下の角に重ねる（下に 7px はみ出す） */
 	.bubble::after {
 		content: "";
 		position: absolute;
-		bottom: -0.1rem;
+		bottom: -0.5rem;
+		left: 0;
+		width: 1.5rem;
 		height: 1rem;
-	}
-	.message[data-side="left"] .bubble::before {
-		left: -0.35rem;
-		border-left: 1rem solid var(--bubble-bg);
-		border-bottom-right-radius: 0.8rem 0.7rem;
-		transform: translate(0, -0.1rem);
-	}
-	.message[data-side="left"] .bubble::after {
-		left: 20px;
-		width: 10px;
-		border-bottom-right-radius: 0.5rem;
-		background: var(--bg);
-		transform: translate(-30px, -2px);
-	}
-	.message[data-side="right"] .bubble::before {
-		right: -0.35rem;
-		border-right: 1rem solid var(--bubble-bg);
-		border-bottom-left-radius: 0.8rem 0.7rem;
-		transform: translate(0, -0.1rem);
+		background: var(--bubble-bg);
+		mask: var(--tail-shape) center / 100% 100% no-repeat;
 	}
 	.message[data-side="right"] .bubble::after {
-		right: -40px;
-		width: 10px;
-		border-bottom-left-radius: 0.5rem;
-		background: var(--bg);
-		transform: translate(-30px, -2px);
+		right: 0;
+		left: auto;
+		transform: scaleX(-1);
 	}
 
 	/* ハイコントラストモードでは背景色が消えて尻尾だけが残るので、尻尾を隠して枠線で囲む */
@@ -171,7 +163,6 @@ const removeOnError = "this.remove()";
 		.bubble {
 			border: 1px solid CanvasText;
 		}
-		.bubble::before,
 		.bubble::after {
 			display: none;
 		}
