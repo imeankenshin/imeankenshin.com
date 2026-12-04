@@ -11,6 +11,7 @@ import {
 	type XPostCard,
 	type XPostContent,
 } from "./post";
+import XPostPoll from "./XPostPoll.astro";
 
 interface Props {
 	node: { id?: unknown; post?: unknown };
@@ -50,6 +51,9 @@ const mediaSize = (count: number) => (count === 1 ? "medium" : "small");
 const singleRatio = (width: number, height: number) => Math.max(width / height, 4 / 5);
 // 画像が読めなかったら消す（壊れた画像のアイコンを出さない）
 const removeOnError = "this.remove()";
+// 画像や動画のリンクは画像の alt が名前なので、消す前にリンクへ名前を移す
+const removeMediaOnError =
+	"var a=this.parentElement;if(!a.hasAttribute('aria-label'))a.setAttribute('aria-label',this.alt||'画像');this.remove()";
 const X_LOGO =
 	"M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z";
 ---
@@ -102,6 +106,8 @@ const X_LOGO =
 			</p>
 		)}
 
+		{post.poll && <XPostPoll poll={post.poll} />}
+
 		{post.media.length > 0 && (
 			<div
 				class="media"
@@ -115,7 +121,9 @@ const X_LOGO =
 				{post.media.map((item, index) => (
 					<a
 						class="media-item"
-						href={`${post.url}/${item.kind === "photo" ? "photo" : "video"}/${index + 1}`}
+						href={
+							item.href ?? `${post.url}/${item.kind === "photo" ? "photo" : "video"}/${index + 1}`
+						}
 						aria-label={item.kind === "photo" ? undefined : "動画を X で見る"}
 					>
 						<img
@@ -126,7 +134,7 @@ const X_LOGO =
 							loading="lazy"
 							decoding="async"
 							referrerpolicy="no-referrer"
-							onerror={removeOnError}
+							onerror={removeMediaOnError}
 						/>
 						{item.kind !== "photo" && (
 							<span class="play" aria-hidden="true">
@@ -161,50 +169,53 @@ const X_LOGO =
 		)}
 
 		{post.quote && (
-			<a class="quote" href={post.quote.url}>
-				<span class="quote-author">
-					{post.quote.author.avatar && (
+			<div class="quote">
+				<a class="quote-link" href={post.quote.url}>
+					<span class="quote-author">
+						{post.quote.author.avatar && (
+							<img
+								class="quote-avatar"
+								src={post.quote.author.avatar}
+								alt=""
+								width="20"
+								height="20"
+								loading="lazy"
+								decoding="async"
+								referrerpolicy="no-referrer"
+								onerror={removeOnError}
+							/>
+						)}
+						<span class="name-text">{post.quote.author.name}</span>
+						<span class="handle">@{post.quote.author.screenName}</span>
+					</span>
+					{post.quote.text.length > 0 && (
+						<span class="quote-text" lang={post.quote.lang}>
+							{plainText(post.quote)}
+						</span>
+					)}
+					{post.quote.media[0] && (
 						<img
-							class="quote-avatar"
-							src={post.quote.author.avatar}
-							alt=""
-							width="20"
-							height="20"
+							class="quote-media"
+							src={sizedTwimg(post.quote.media[0].src, "small")}
+							alt={post.quote.media[0].alt ?? ""}
+							width={post.quote.media[0].width}
+							height={post.quote.media[0].height}
 							loading="lazy"
 							decoding="async"
 							referrerpolicy="no-referrer"
 							onerror={removeOnError}
 						/>
 					)}
-					<span class="name-text">{post.quote.author.name}</span>
-					<span class="handle">@{post.quote.author.screenName}</span>
-				</span>
-				{post.quote.text.length > 0 && (
-					<span class="quote-text" lang={post.quote.lang}>
-						{plainText(post.quote)}
-					</span>
-				)}
-				{post.quote.media[0] && (
-					<img
-						class="quote-media"
-						src={sizedTwimg(post.quote.media[0].src, "small")}
-						alt={post.quote.media[0].alt ?? ""}
-						width={post.quote.media[0].width}
-						height={post.quote.media[0].height}
-						loading="lazy"
-						decoding="async"
-						referrerpolicy="no-referrer"
-						onerror={removeOnError}
-					/>
-				)}
+				</a>
+				{post.quote.poll && <XPostPoll poll={post.quote.poll} compact />}
 				{/* 本文の URL がカードになったポストは、本文が空になることがある。リンク先が分かるよう出す */}
 				{post.quote.card && (
-					<span class="quote-card">
+					<a class="quote-card" href={post.quote.card.url}>
 						<span class="card-domain">{cardDomain(post.quote.card)}</span>
 						{post.quote.card.title && <span class="card-title">{post.quote.card.title}</span>}
-					</span>
+					</a>
 				)}
-			</a>
+			</div>
 		)}
 
 		<footer class="footer">
@@ -436,17 +447,26 @@ const X_LOGO =
 
 	/* 引用 */
 	.quote {
+		overflow: hidden;
+		border: 1px solid var(--line-strong);
+		border-radius: 12px;
+	}
+	.quote-link {
 		display: flex;
 		flex-direction: column;
 		gap: 0.375rem;
-		overflow: hidden;
 		padding: 0.75rem 0.875rem;
-		border: 1px solid var(--line-strong);
-		border-radius: 12px;
 		transition: background-color 0.15s;
 	}
-	.quote:hover {
+	.quote-link:hover,
+	.quote-card:hover {
 		background: var(--color-bg-subtle);
+	}
+	/* 枠（.quote・.media）が overflow: hidden なので、外側に出るフォーカスの枠線が切れる。内側に引く */
+	.quote-link:focus-visible,
+	.media-item:focus-visible {
+		outline-offset: -4px;
+		border-radius: 12px;
 	}
 	.quote-author {
 		display: flex;
@@ -479,10 +499,12 @@ const X_LOGO =
 		display: flex;
 		flex-direction: column;
 		gap: 0.125rem;
+		margin: 0 0.875rem 0.75rem;
 		padding: 0.5rem 0.75rem;
 		border: 1px solid var(--line-strong);
 		border-radius: 8px;
 		line-height: 1.4;
+		transition: background-color 0.15s;
 	}
 	.quote-media {
 		width: 100%;
