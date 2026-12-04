@@ -23,6 +23,8 @@ export interface XPostMedia {
 	width: number;
 	height: number;
 	alt?: string;
+	/** 別のポストの画像を付けたときの、その画像のページ。無ければこのポストの画像のページ */
+	href?: string;
 }
 
 /** 本文の URL のリンクカード。画像や動画が無いポストにだけ付く */
@@ -31,6 +33,20 @@ export interface XPostCard {
 	title?: string;
 	domain?: string;
 	image?: string;
+}
+
+/** 投票。取得した時点の結果 */
+export interface XPostPoll {
+	/** percentage は小数第 1 位に丸めた値。count は票数（以前に保存したものには無い） */
+	choices: { label: string; percentage: number; count?: number }[];
+	totalVotes: number;
+	/** 締め切り（ISO 8601） */
+	endsAt?: string;
+	/**
+	 * 最終結果か。FxTwitter が締め切り後と答え（time_left_en が "Final results"）、かつ締め切りから
+	 * POLL_FINAL_MARGIN_MS 以上たってから取得したときだけ true
+	 */
+	final?: true;
 }
 
 export interface XPostAuthor {
@@ -50,6 +66,7 @@ export interface XPostContent {
 	createdAt: string;
 	media: XPostMedia[];
 	card?: XPostCard;
+	poll?: XPostPoll;
 	/** 返信先のユーザー名（@ の後ろ） */
 	replyingTo?: string;
 	/** 本文の言語（ja・en など）。分からなければ無し */
@@ -114,43 +131,130 @@ export function parseXPostId(value: unknown): string | null {
 }
 
 const xUrl = (path: string) => `https://x.com/${path}`;
+/** X のユーザー名（@ の後ろ） */
+const HANDLE = /^\w{1,15}$/;
+/** ポストの ID */
+const POST_ID = /^\d{1,20}$/;
+
+/** 文字（コードポイント）単位の位置を UTF-16 の添字にする */
+function codePointToUtf16(text: string, offset: number): number {
+	let index = 0;
+	for (let count = 0; count < offset && index < text.length; count++) {
+		index += (text.codePointAt(index) ?? 0) > 0xffff ? 2 : 1;
+	}
+	return index;
+}
+
+const HTML_ENTITIES: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">" };
+
+/**
+ * X は本文の & < > を &amp; &lt; &gt; にして返す。元に戻した本文と、
+ * 元の本文の UTF-16 の添字を戻した本文の添字にする関数を返す
+ */
+function unescapeHtml(raw: string): { text: string; fromRaw: (index: number) => number } {
+	const map: number[] = [];
+	let text = "";
+	for (let i = 0; i < raw.length;) {
+		const entity = /^&(?:amp|lt|gt);/.exec(raw.slice(i, i + 5))?.[0];
+		const length = entity?.length ?? 1;
+		for (let j = 0; j < length; j++) map[i + j] = text.length;
+		text += entity ? HTML_ENTITIES[entity] : raw[i];
+		i += length;
+	}
+	map[raw.length] = text.length;
+	return { text, fromRaw: (index) => map[Math.min(index, raw.length)] ?? text.length };
+}
+
+const LINKED_FACETS = new Set(["media", "url", "mention", "hashtag"]);
+
+/** facet の位置の文字列が、facet の内容と合っているか */
+function facetMatches(type: string, slice: string, original: string | undefined): boolean {
+	if (!original) return false;
+	switch (type) {
+		case "media":
+		case "url":
+			return slice === original;
+		case "mention":
+			return /^[@＠]/.test(slice) && slice.slice(1).toLowerCase() === original.toLowerCase();
+		case "hashtag":
+			return /^[#＃]/.test(slice) && slice.slice(1) === original;
+		default:
+			return false;
+	}
+}
+
+function isOffsetPair(value: unknown): value is [number, number] {
+	return (
+		Array.isArray(value) &&
+		Number.isInteger(value[0]) &&
+		Number.isInteger(value[1]) &&
+		0 <= value[0] &&
+		value[0] <= value[1]
+	);
+}
 
 /**
  * FxTwitter の raw_text（本文と、URL・メンションなどの位置）を断片にする。
- * 位置は UTF-16 の添字。画像の t.co リンクは除き、URL は短縮前の URL と表示用の文字列にする。
+ * 画像の t.co リンクは除き、URL は短縮前の URL と表示用の文字列にする。
+ *
+ * 位置の数え方はポストによって違う（文字単位か UTF-16 か、&amp; などを戻す前か後か）。
+ * 各 facet について、位置の文字列が facet の内容と合う数え方を探して使う。どれでも合わない facet
+ * （長文のポストの画像の位置は短い版の本文のもの、など）は使わない。表示範囲は、facet で多く合った数え方で読む
  */
 function toTextParts(rawText: unknown, fallbackText: unknown): XPostTextPart[] {
-	const text = isRecord(rawText) && typeof rawText.text === "string" ? rawText.text : undefined;
-	if (text === undefined) {
+	const raw = isRecord(rawText) && typeof rawText.text === "string" ? rawText.text : undefined;
+	if (raw === undefined) {
 		return typeof fallbackText === "string" && fallbackText.trim()
 			? [{ text: fallbackText.trim() }]
 			: [];
 	}
+	const { text, fromRaw } = unescapeHtml(raw);
+	// 位置の数え方の候補。どれも戻した本文の UTF-16 の添字にする
+	const readings: ((offset: number) => number)[] = [
+		(offset) => codePointToUtf16(text, offset),
+		(offset) => fromRaw(codePointToUtf16(raw, offset)),
+		(offset) => Math.min(offset, text.length),
+		(offset) => fromRaw(offset),
+	];
+
+	type Facet = Record<string, unknown> & { type: string; indices: [number, number] };
+	// facet ごとに、位置の文字列が内容と合う数え方をすべて挙げ、合った数え方に票を入れる
+	const votes = readings.map(() => 0);
+	const candidates: { facet: Facet; matched: number[] }[] = [];
+	for (const facet of isRecord(rawText) && Array.isArray(rawText.facets) ? rawText.facets : []) {
+		// 太字などの書式や画像の位置（inline_media）は扱わない
+		if (!isRecord(facet) || typeof facet.type !== "string" || !LINKED_FACETS.has(facet.type))
+			continue;
+		if (!isOffsetPair(facet.indices)) continue;
+		const [from, to] = facet.indices;
+		const matched = readings.flatMap((read, index) => {
+			const slice = text.slice(read(from), read(to));
+			return slice !== "" && facetMatches(facet.type as string, slice, str(facet.original))
+				? [index]
+				: [];
+		});
+		if (matched.length === 0) continue;
+		for (const index of matched) votes[index]!++;
+		candidates.push({ facet: { ...facet, type: facet.type, indices: facet.indices }, matched });
+	}
+	// 最も多く合った数え方を本文全体の数え方とする。facet は、合った中で票の多い数え方で読む
+	const best = (indices: number[]) =>
+		indices.reduce((a, b) => (votes[b]! > votes[a]! ? b : a), indices[0] ?? 0);
+	const facets = candidates.map(({ facet, matched }): Facet => {
+		const read = readings[best(matched)]!;
+		return { ...facet, indices: [read(facet.indices[0]), read(facet.indices[1])] };
+	});
 
 	// 返信の先頭の @ユーザー名 や末尾の画像リンクは表示範囲の外にある
+	const read = readings[best(readings.map((_, index) => index))]!;
 	const range = isRecord(rawText) ? rawText.display_text_range : undefined;
+	// 本文の外を指す範囲（壊れたデータ）は使わず、本文をすべて出す
 	const [start, end] =
-		Array.isArray(range) &&
-		Number.isInteger(range[0]) &&
-		Number.isInteger(range[1]) &&
-		0 <= range[0] &&
-		range[0] <= range[1] &&
-		range[1] <= text.length
-			? (range as [number, number])
+		isOffsetPair(range) && range[1] <= raw.length
+			? [read(range[0]), read(range[1])]
 			: [0, text.length];
-
-	const facets = (isRecord(rawText) && Array.isArray(rawText.facets) ? rawText.facets : [])
-		.filter(
-			(facet): facet is { type: string; indices: [number, number] } & Record<string, unknown> =>
-				isRecord(facet) &&
-				typeof facet.type === "string" &&
-				Array.isArray(facet.indices) &&
-				Number.isInteger(facet.indices[0]) &&
-				Number.isInteger(facet.indices[1]) &&
-				start <= facet.indices[0] &&
-				facet.indices[0] < facet.indices[1] &&
-				facet.indices[1] <= end,
-		)
+	const shown = facets
+		.filter(({ indices: [from, to] }) => start <= from && to <= end)
 		.toSorted((a, b) => a.indices[0] - b.indices[0]);
 
 	const parts: XPostTextPart[] = [];
@@ -162,13 +266,13 @@ function toTextParts(rawText: unknown, fallbackText: unknown): XPostTextPart[] {
 	};
 
 	let cursor = start;
-	for (const facet of facets) {
+	for (const facet of shown) {
 		const [from, to] = facet.indices;
 		if (from < cursor) continue; // 重なっているものは無視する
 		pushText(text.slice(cursor, from));
 		cursor = to;
 		const original = str(facet.original);
-		const handle = original && /^\w{1,15}$/.test(original) ? original : undefined;
+		const handle = original && HANDLE.test(original) ? original : undefined;
 		switch (facet.type) {
 			case "media":
 				break;
@@ -204,7 +308,18 @@ function toTextParts(rawText: unknown, fallbackText: unknown): XPostTextPart[] {
 	return parts.filter((part) => part.text);
 }
 
-function toMedia(media: unknown): XPostMedia[] {
+/** 別のポストの画像を指す X の URL だけを通す（このポストの画像なら undefined） */
+function otherPostMediaUrl(value: unknown, postId: string): string | undefined {
+	const href = toHttpUrl(value);
+	const id = parseXPostId(href);
+	return href && id && id !== postId && new URL(href).hostname === "x.com" ? href : undefined;
+}
+
+/**
+ * 画像と動画。links は、本文の画像の facet の、画像の ID からリンク先への対応
+ * （別のポストの画像を付けたポストでは、リンク先がそのポストになる）
+ */
+function toMedia(media: unknown, postId: string, links: Map<string, unknown>): XPostMedia[] {
 	const all = isRecord(media) && Array.isArray(media.all) ? media.all : [];
 	const items: XPostMedia[] = [];
 	for (const item of all) {
@@ -216,7 +331,9 @@ function toMedia(media: unknown): XPostMedia[] {
 		const height = num(item.height);
 		if (!kind || !src || !width || !height) continue;
 		const alt = str(item.altText);
-		items.push({ kind, src, width, height, ...(alt && { alt }) });
+		const href =
+			typeof item.id === "string" ? otherPostMediaUrl(links.get(item.id), postId) : undefined;
+		items.push({ kind, src, width, height, ...(alt && { alt }), ...(href && { href }) });
 		if (items.length === MAX_MEDIA) break;
 	}
 	return items;
@@ -232,28 +349,117 @@ function toCard(card: unknown): XPostCard | undefined {
 	return { url, ...(title && { title }), ...(domain && { domain }), ...(image && { image }) };
 }
 
+/** 投票。FxTwitter（ends_at・total_votes）と保存済み（endsAt・totalVotes）のどちらの形でも読む */
+/**
+ * 最も票の多い選択肢の添字（X と同じく太字にする）。票数があれば票数で比べる。
+ * 票数が無く、丸めた割合が並ぶときは、どれが多いか分からないので選ばない
+ */
+export function pollLeaders(poll: XPostPoll): Set<number> {
+	const counts = poll.choices.map((choice) => choice.count);
+	if (counts.every((count) => count !== undefined)) {
+		const max = Math.max(...counts);
+		return new Set(max > 0 ? counts.flatMap((count, index) => (count === max ? [index] : [])) : []);
+	}
+	const percentages = poll.choices.map((choice) => choice.percentage);
+	const max = Math.max(...percentages);
+	const top = percentages.flatMap((percentage, index) => (percentage === max ? [index] : []));
+	return new Set(top.length === 1 && max > 0 ? top : []);
+}
+
+/**
+ * FxTwitter は残りの秒を切り捨てるので、締め切りの 1 秒前までに読んだ票でも "Final results" と答える。
+ * 取得（FETCH_TIMEOUT_MS で打ち切る）が締め切りからこれだけ後なら、締め切り前に読んだ票ではない
+ */
+const POLL_FINAL_MARGIN_MS = 60_000;
+
+/** fetchedAt は FxTwitter から取得したとき。無ければ保存したスナップショットを読み直している */
+function toPoll(poll: unknown, fetchedAt?: Date): XPostPoll | undefined {
+	if (!isRecord(poll) || !Array.isArray(poll.choices)) return undefined;
+	const choices = poll.choices.flatMap((choice) => {
+		if (!isRecord(choice)) return [];
+		const label = str(choice.label);
+		const { percentage, count } = choice;
+		const hasCount = typeof count === "number" && Number.isInteger(count) && count >= 0;
+		return label && typeof percentage === "number" && percentage >= 0 && percentage <= 100
+			? [{ label, percentage, ...(hasCount && { count }) }]
+			: [];
+	});
+	const totalVotes = poll.total_votes ?? poll.totalVotes;
+	// 選択肢が欠けると割合の意味が変わるので、1 つでも読めなければ投票ごと出さない
+	if (choices.length !== poll.choices.length || choices.length < 2 || choices.length > 4) {
+		return undefined;
+	}
+	if (typeof totalVotes !== "number" || !Number.isInteger(totalVotes) || totalVotes < 0) {
+		return undefined;
+	}
+	const endsAt = str(poll.ends_at ?? poll.endsAt);
+	const endsAtTime = endsAt ? Date.parse(endsAt) : Number.NaN;
+	const final = fetchedAt
+		? poll.time_left_en === "Final results" &&
+			fetchedAt.getTime() - endsAtTime >= POLL_FINAL_MARGIN_MS
+		: poll.final === true;
+	return {
+		choices,
+		totalVotes,
+		...(!Number.isNaN(endsAtTime) && { endsAt: new Date(endsAtTime).toISOString() }),
+		...(final && { final: true as const }),
+	};
+}
+
+const X_ARTICLE_URL = "https://x.com/i/article/";
+
+/** X の記事（FxTwitter の article）をリンクカードにする */
+function toArticleCard(article: unknown): XPostCard | undefined {
+	if (!isRecord(article) || typeof article.id !== "string" || !POST_ID.test(article.id)) {
+		return undefined;
+	}
+	const title = str(article.title);
+	if (!title) return undefined;
+	const cover = isRecord(article.cover_media) ? article.cover_media.media_info : undefined;
+	const image = toHttpUrl(isRecord(cover) ? cover.original_img_url : undefined);
+	return { url: `${X_ARTICLE_URL}${article.id}`, title, domain: "x.com", ...(image && { image }) };
+}
+
 /** X は言語が無い・分からない本文に und・zxx・qme などを付ける。2 文字の言語コードだけを使う */
 function toLang(value: unknown): string | undefined {
 	return typeof value === "string" && /^[a-z]{2}$/.test(value) ? value : undefined;
 }
 
-function toContent(status: unknown): XPostContent | null {
-	if (!isRecord(status) || typeof status.id !== "string" || !/^\d{1,20}$/.test(status.id)) {
+function toContent(status: unknown, fetchedAt: Date): XPostContent | null {
+	if (!isRecord(status) || typeof status.id !== "string" || !POST_ID.test(status.id)) {
 		return null;
 	}
 	const author = status.author;
 	if (!isRecord(author)) return null;
 	const screenName = str(author.screen_name);
-	if (!screenName || !/^\w{1,15}$/.test(screenName)) return null;
+	if (!screenName || !HANDLE.test(screenName)) return null;
 
 	const timestamp = num(status.created_timestamp);
 	const created = timestamp ? new Date(timestamp * 1000) : new Date(String(status.created_at));
 	if (Number.isNaN(created.getTime())) return null;
 
-	const media = toMedia(status.media);
-	// 画像や動画があると X もリンクカードを出さない
-	const card = media.length === 0 ? toCard(status.card) : undefined;
+	const facets =
+		isRecord(status.raw_text) && Array.isArray(status.raw_text.facets)
+			? status.raw_text.facets
+			: [];
+	const mediaLinks = new Map(
+		facets.flatMap((facet) =>
+			isRecord(facet) && facet.type === "media" && typeof facet.id === "string"
+				? [[facet.id, facet.replacement] as const]
+				: [],
+		),
+	);
+	const media = toMedia(status.media, status.id, mediaLinks);
+	// 画像や動画があると X もリンクカードを出さない。X の記事だけのポストは、記事をカードにする
+	const card =
+		media.length === 0 ? (toCard(status.card) ?? toArticleCard(status.article)) : undefined;
 	let text = toTextParts(status.raw_text, status.text);
+	// 記事だけのポストの本文は、記事の短縮 URL だけ（リンクの facet も無い）。カードがあるので消す
+	if (card?.url.startsWith(X_ARTICLE_URL)) {
+		const tail = text.at(-1);
+		if (tail && !tail.href) tail.text = tail.text.replace(/\s*https:\/\/t\.co\/\w+$/, "");
+		text = text.filter((part) => part.text);
+	}
 	// 本文の最後の URL がリンクカードになっているときは、X と同じく本文からは消す
 	const lastPart = text.at(-1);
 	if (card && lastPart?.href === card.url) {
@@ -263,6 +469,7 @@ function toContent(status: unknown): XPostContent | null {
 		text = text.filter((part) => part.text);
 	}
 
+	const poll = toPoll(status.poll, fetchedAt);
 	const avatar = toHttpUrl(author.avatar_url);
 	const replyingTo = isRecord(status.replying_to) ? str(status.replying_to.screen_name) : undefined;
 	const verified = isRecord(author.verification) && author.verification.verified === true;
@@ -280,17 +487,18 @@ function toContent(status: unknown): XPostContent | null {
 		createdAt: created.toISOString(),
 		media,
 		...(card && { card }),
-		...(replyingTo && /^\w{1,15}$/.test(replyingTo) && { replyingTo }),
+		...(poll && { poll }),
+		...(replyingTo && HANDLE.test(replyingTo) && { replyingTo }),
 		...(lang && { lang }),
 	};
 }
 
 /** FxTwitter の API（v2）の status をスナップショットにする。形が合わなければ null */
 export function toXPostSnapshot(status: unknown, fetchedAt = new Date()): XPostSnapshot | null {
-	const content = toContent(status);
+	const content = toContent(status, fetchedAt);
 	if (!content) return null;
 	// 削除などで見られない引用（type: "tombstone"）は toContent が null を返すので付けない
-	const quote = isRecord(status) ? toContent(status.quote) : null;
+	const quote = isRecord(status) ? toContent(status.quote, fetchedAt) : null;
 	return { ...content, ...(quote && { quote }), fetchedAt: fetchedAt.toISOString() };
 }
 
@@ -344,13 +552,16 @@ function readText(value: unknown): XPostTextPart[] {
 }
 
 function readContent(value: unknown): XPostContent | null {
-	if (!isRecord(value) || typeof value.id !== "string" || !isRecord(value.author)) return null;
-	const url = toHttpUrl(value.url);
+	if (!isRecord(value) || !isRecord(value.author)) return null;
+	// 取得時に必ず入る項目がそろっていなければ壊れているとみなす（保存時に取り直す）
+	if (typeof value.id !== "string" || !POST_ID.test(value.id)) return null;
+	if (!Array.isArray(value.text) || !Array.isArray(value.media)) return null;
 	const screenName = str(value.author.screenName);
 	const createdAt = str(value.createdAt);
-	if (!url || !screenName || !createdAt || Number.isNaN(Date.parse(createdAt))) return null;
+	if (!screenName || !HANDLE.test(screenName)) return null;
+	if (!createdAt || Number.isNaN(Date.parse(createdAt))) return null;
 	const avatar = toHttpUrl(value.author.avatar);
-	const media = (Array.isArray(value.media) ? value.media : []).flatMap((item): XPostMedia[] => {
+	const media = value.media.flatMap((item): XPostMedia[] => {
 		if (!isRecord(item)) return [];
 		const kind =
 			item.kind === "photo" || item.kind === "video" || item.kind === "gif" ? item.kind : undefined;
@@ -359,27 +570,39 @@ function readContent(value: unknown): XPostContent | null {
 		const height = num(item.height);
 		if (!kind || !src || !width || !height) return [];
 		const alt = str(item.alt);
-		return [{ kind, src, width, height, ...(alt && { alt }) }];
+		const href = typeof value.id === "string" ? otherPostMediaUrl(item.href, value.id) : undefined;
+		return [{ kind, src, width, height, ...(alt && { alt }), ...(href && { href }) }];
 	});
 	const card = isRecord(value.card)
 		? toCard({ ...value.card, image: { url: value.card.image } })
 		: undefined;
+	const poll = toPoll(value.poll);
 	const replyingTo = str(value.replyingTo);
 	const lang = toLang(value.lang);
+	const text = readText(value.text);
+	// 取得時に作った配列から全部が落ちるのは壊れているとき（空の配列はそのまま）
+	if (
+		(value.text.length > 0 && text.length === 0) ||
+		(value.media.length > 0 && media.length === 0)
+	) {
+		return null;
+	}
 	return {
 		id: value.id,
-		url,
+		// 保存された url は使わず、ユーザー名と ID から作り直す
+		url: xUrl(`${screenName}/status/${value.id}`),
 		author: {
 			name: str(value.author.name) ?? screenName,
 			screenName,
 			...(avatar && { avatar }),
 			...(value.author.verified === true && { verified: true }),
 		},
-		text: readText(value.text),
+		text,
 		createdAt,
 		media: media.slice(0, MAX_MEDIA),
 		...(card && { card }),
-		...(replyingTo && { replyingTo }),
+		...(poll && { poll }),
+		...(replyingTo && HANDLE.test(replyingTo) && { replyingTo }),
 		...(lang && { lang }),
 	};
 }

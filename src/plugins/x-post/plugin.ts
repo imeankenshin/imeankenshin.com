@@ -24,8 +24,9 @@ export function createPlugin() {
 		hooks: {
 			"content:beforeSave": {
 				// 取得が遅くても保存は止めない（失敗したブロックは URL だけで表示される）。
-				// 最も長いのは、ほかの保存の取得を待つとき（save.ts の FETCH_WAIT_MS = 10 秒）と、
-				// 自分で取得するとき（post.ts の FETCH_TIMEOUT_MS = 8 秒）。KV の読み書きの分を足しても収まる長さ
+				// 最も長いのは、ほかの保存の取得を待ち（save.ts の FETCH_WAIT_MS = 10 秒まで）、その取得が
+				// 止まっていたので自分か別の保存が引き継いで取得するとき（post.ts の FETCH_TIMEOUT_MS = 8 秒）。
+				// 合わせて 18 秒（save.ts の FETCH_WAIT_LIMIT_MS）。KV の読み書きも 19 秒（SOURCE_TIME_LIMIT_MS）で打ち切るので、それより長くする
 				timeout: 20_000,
 				errorPolicy: "continue",
 				handler: async (event, ctx) => {
