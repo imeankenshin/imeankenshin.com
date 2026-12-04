@@ -104,15 +104,6 @@ export default defineConfig({
 						new URL("./src/plugins/message-bubble/components.ts", import.meta.url),
 					),
 				},
-				// 本文の「Xのポスト」ブロック（保存時に FxTwitter から 1 回だけ取得）。詳細は plugin.ts 冒頭のコメント
-				{
-					id: "x-post",
-					version: "1.0.0",
-					entrypoint: fileURLToPath(new URL("./src/plugins/x-post/plugin.ts", import.meta.url)),
-					componentsEntry: fileURLToPath(
-						new URL("./src/plugins/x-post/components.ts", import.meta.url),
-					),
-				},
 				// og:title / twitter:title を <title> と揃える
 				{
 					id: "og-title",
