@@ -29,6 +29,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
       - run: pnpm lint
+      - run: pnpm lint:oracles
       - run: pnpm test
+      - run: pnpm test:oracles
       - run: pnpm typecheck
+      - run: pnpm typecheck:oracles
       - run: pnpm build
