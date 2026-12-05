@@ -54,6 +54,7 @@ Neonの休止復帰、Workerコードの読み込み、配信経路それぞれ�
 - 描画完了後のミドルウェアで `_preview` / `_edit` と400以上の応答をキャッシュ対象外にする。ヘッダー変更前に応答を複製する。
 - 管理用URLはEmDashの標準処理に任せ、メディアのブラウザキャッシュを保持する。`/_image` にはページ用のキャッシュ設定を適用しない。
 - ブラウザへ長期間HTMLを固定する `Cache-Control: max-age` は追加しない。
+- 公開ページは `Accept: text/markdown` に Markdown 版を返す（`src/middleware.ts`）。Workers Cache は `Vary` の値を正規化せず生の `Accept` でキーを分けるため、HTML もブラウザごとの `Accept` 文字列ごとに別のキャッシュになり、初回MISSが増える。正規化には Worker の前段にキャッシュなしのエントリポイントを置く構成が必要だが、予約公開（cron）からの purge が内側のキャッシュに届かなくなるため採らなかった。
 
 無効な `_preview` トークンの応答は、標準処理だけでは `Cloudflare-CDN-Cache-Control: public` に戻るケースをローカルで再現した。
 追加のミドルウェアにより `no-store` に固定し、本番で繰り返しても `BYPASS` になることを確認した。
