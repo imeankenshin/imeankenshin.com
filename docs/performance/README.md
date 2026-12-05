@@ -46,7 +46,7 @@ Neonの休止復帰、Workerコードの読み込み、配信経路それぞれ�
 
 ## 実装
 
-- Astro標準の `cacheCloudflare()` を登録。生成されたWrangler設定の `cache.enabled = true` を確認。
+- Astro標準の `cacheCloudflare()` を登録。ビルド結果（`.cloudflare/output/v1/workers/default/worker.config.json`）の `cache.enabled = true` を確認。
 - 公開6ルートに `maxAge: 300, swr: 86400`。5分後は既存HTMLを返しながら再生成でき、訪問の間隔が空いても最大1日はstaleを使える。
 - コレクションと既存のクエリヒントで、記事・ページ・設定・メニュー・タクソノミーの更新時にキャッシュを削除。タグ一覧・記事詳細が表示するターム名にもタグを付与。
 - サイトマップには専用ルールを設定し、posts/pages/設定の変更でキャッシュを削除する。robots.txtはDB障害時にも200で縮退応答するため保存しない。
@@ -69,8 +69,8 @@ Neonの休止復帰、Workerコードの読み込み、配信経路それぞれ�
 pnpm build
 pnpm perf
 SAMPLES=20 MAX_P95_MS=500 pnpm perf https://imeankenshin.com/posts
-# 別ターミナルでビルド済みサイトを wrangler dev で起動してから:
-pnpm cache:check http://localhost:8787
+# 別ターミナルでビルド済みサイトを pnpm preview（astro preview）で起動してから:
+pnpm cache:check http://localhost:4321
 ```
 
 ビルド成功。独立した一時PostgreSQLと `wrangler dev` で、公開6ルートの200応答・
