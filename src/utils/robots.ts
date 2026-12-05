@@ -26,11 +26,11 @@ const AI_TRAINING_RULES = [
 type RobotsSettings = Pick<Partial<SiteSettings>, "url" | "seo">;
 
 /**
- * Builds robots.txt the way EmDash does, with one change to the generated default:
- * `Allow` for the public media path in the `*` group. EmDash's default has
- * `Disallow: /_emdash/`, which also blocks media files, and X (Twitterbot) follows
- * robots.txt for og:image too, so it dropped the card image. Twitterbot uses the most
- * specific (longest) matching rule (RFC 9309), so the `Allow` wins.
+ * Builds robots.txt the way EmDash does, with two changes to the generated default's
+ * `*` group: Content Signals (see contentSignal) and `Allow` for the public media path.
+ * EmDash's default has `Disallow: /_emdash/`, which also blocks media files, and X
+ * (Twitterbot) follows robots.txt for og:image too, so it dropped the card image.
+ * Twitterbot uses the most specific (longest) matching rule (RFC 9309), so the `Allow` wins.
  *
  * A custom robots.txt from the admin SEO settings is used as written, even when it is a
  * copy of the default, so this never overrides rules an admin wrote. One settings value
@@ -51,6 +51,7 @@ export function buildRobotsTxt(settings: RobotsSettings, origin: string): string
 
 	return [
 		"User-agent: *",
+		contentSignal(disallowAiTraining),
 		"Allow: /",
 		"",
 		"# Disallow admin and API routes",
@@ -61,6 +62,15 @@ export function buildRobotsTxt(settings: RobotsSettings, origin: string): string
 		`Sitemap: ${sitemapUrl}`,
 		"",
 	].join("\n");
+}
+
+/**
+ * Content Signals (https://contentsignals.org/) for the default `*` group: search and AI
+ * answers (ai-input, which the Markdown version of each page serves) are allowed, and
+ * ai-train follows the admin's "disallow AI training" setting, like the crawler rules.
+ */
+function contentSignal(disallowAiTraining: boolean) {
+	return `Content-Signal: search=yes, ai-input=yes, ai-train=${disallowAiTraining ? "no" : "yes"}`;
 }
 
 /** EmDash's robots.txt when the CMS is not initialized or settings cannot be read. */

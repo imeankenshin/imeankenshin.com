@@ -8,6 +8,7 @@ const failing = async () => {
 };
 const DEFAULT = [
 	"User-agent: *",
+	"Content-Signal: search=yes, ai-input=yes, ai-train=yes",
 	"Allow: /",
 	"",
 	"# Disallow admin and API routes",
@@ -26,6 +27,10 @@ test("default robots.txt with AI training disallowed keeps the media rule in the
 	const robots = buildRobotsTxt({ seo: { disallowAiTraining: true } }, ORIGIN);
 	const groups = robots.split("\n\n");
 	assert.match(
+		groups[0],
+		/^User-agent: \*\nContent-Signal: search=yes, ai-input=yes, ai-train=no\n/,
+	);
+	assert.match(
 		groups[1],
 		/^# Disallow admin and API routes\nAllow: \/_emdash\/api\/media\/file\/\nDisallow: \/_emdash\/$/,
 	);
@@ -42,7 +47,10 @@ test("uses the site URL from settings for the sitemap", () => {
 });
 
 test("custom robots.txt is served as written, even a copy of EmDash's default", () => {
-	const emdashDefault = DEFAULT.replace("Allow: /_emdash/api/media/file/\n", "");
+	const emdashDefault = DEFAULT.replace("Allow: /_emdash/api/media/file/\n", "").replace(
+		/Content-Signal: .*\n/,
+		"",
+	);
 	assert.equal(buildRobotsTxt({ seo: { robotsTxt: emdashDefault } }, ORIGIN), emdashDefault);
 	const merged =
 		"User-agent: GPTBot\nDisallow: /\n\nUser-agent: GPTBot\nDisallow: /_emdash/\n\nSitemap: https://x.test/s.xml\n";
