@@ -29,10 +29,12 @@ pnpm dev          # Postgres コンテナを起動してから astro dev
 
 ## デプロイ（Cloudflare）
 
-ビルドとデプロイは **Wrangler**、アカウント・リソース操作は **Cloudflare CLI（`cf`）** を使う。
-`cf` は beta 中 Astro 6 以降のビルドに対応していない（`cf build` は Astro のビルド後に
-`.cloudflare/output/v0/config.json` が無いため失敗する）。対応したら `cf migrate` で
-`cloudflare.config.ts` へ移行できる。
+ビルド・デプロイとアカウント・リソース操作は、どちらも **Cloudflare CLI（`cf`）** を使う。
+Worker の設定は `cloudflare.config.ts`（`cf migrate --bundler vite` で `wrangler.jsonc` から移行）。
+`@astrojs/cloudflare` は v15（beta）以降で `cloudflare.config.ts` を読み、ビルド結果を
+`.cloudflare/output/v1/` に書き出す。`cf deploy --prebuilt` はこれをそのまま公開する。
+`cf` とこの構成はまだ release candidate / beta のため、更新時は
+[移行ガイド](https://developers.cloudflare.com/cf/wrangler/migrate/) の変更点を確認する。
 
 ### 作成済みのリソース
 
@@ -43,7 +45,7 @@ pnpm dev          # Postgres コンテナを起動してから astro dev
 | Hyperdrive             | `imeankenshin-com-db`（`e3208792…`、キャッシュ無効、Neon の直接接続）   | `pnpm cf:hyperdrive:create`（`cf`）           |
 | R2 バケット            | `imeankenshin-media`（APAC）                                            | `pnpm cf:r2:create`（`cf`）                   |
 | KV（Astro セッション） | `imeankenshin-com-session`                                              | `cf kv namespaces create`                     |
-| Worker 配置            | `placement.region = aws:ap-southeast-1`（Neon の近く）                  | `wrangler.jsonc`                              |
+| Worker 配置            | `placement.region = aws:ap-southeast-1`（Neon の近く）                  | `cloudflare.config.ts`                        |
 
 Hyperdrive を作り直すときは、Neon の直接接続（pooled ではない）URL を渡す:
 
@@ -54,7 +56,7 @@ DATABASE_URL="$(neon connection-string production --project-id young-scene-04976
 
 ### 公開先
 
-- サイト: https://imeankenshin.com （`wrangler.jsonc` の `routes` で Worker の独自ドメインに設定）
+- サイト: https://imeankenshin.com （`cloudflare.config.ts` の `domains` で Worker の独自ドメインに設定）
 - 管理画面: https://imeankenshin.com/_emdash/admin/
 - 本番の `workers_dev` とバージョン URL は無効。PR は独立した Worker として
   `https://imeankenshin-com-pr-<番号>.omurakenshin.workers.dev` に公開する。
@@ -90,8 +92,8 @@ stale 応答は最大1日）。記事・設定・メニュー・タクソノミ�
 ```bash
 pnpm perf                            # 公開トップを10回計測、p95 <= 500ms を判定
 pnpm perf https://imeankenshin.com/posts
-# ビルドを wrangler dev で起動した後（astro dev ではキャッシュされない）
-pnpm cache:check http://localhost:8787
+# pnpm preview（ビルドを astro preview で起動）の後。astro dev ではキャッシュされない
+pnpm cache:check http://localhost:4321
 ```
 
 計測結果・残る初回応答の制約・構成の選択肢は [速度調査](docs/performance/README.md) を参照。
@@ -126,7 +128,7 @@ GitHub リポジトリの **Settings → Secrets and variables → Actions** に
 Token は対象アカウントと `imeankenshin.com` ゾーンに限定する。
 Cloudflare の **Edit Cloudflare Workers** テンプレートを基に、Workers Scripts・
 Workers Routes・KV・R2 の権限と Account Settings / Zone の読み取りを含める。
-ローカルの Wrangler OAuth Token は期限があるため、CI に転用しない。
+ローカルの `cf auth login` の OAuth Token は期限があるため、CI に転用しない。
 本番の `EMDASH_ENCRYPTION_KEY` は既存 Worker の Secret として維持され、GitHub にコピーする必要はない。
 
 ワークフローを `main` に反映した後、新しい PR または既存 PR の更新で自動実行される。
@@ -136,10 +138,11 @@ GitHub Environments の `production` / `preview` に必須承認を設定する�
 信頼できる管理者に限定する。`production` の必須承認だけでは、この権限を分離できない。
 権限の分離が必要になったら、Environment ごとに Token を分け、プレビュー用の Cloudflare アカウントも分離する。
 
-Astro の Cloudflare アダプタはビルド時に環境を選択するため、プレビューは
-`CLOUDFLARE_ENV=preview pnpm build` で作成する。その後の Wrangler は生成された
-`dist/server/wrangler.json` を使う。`--env preview` をデプロイ時だけに指定しない。
-PR ごとの Worker 名は `wrangler deploy --name imeankenshin-com-pr-<番号>` で指定する。
+Astro の Cloudflare アダプタはビルド時にモードを選択するため、プレビューは
+`PR_NUMBER=<番号> pnpm build --mode preview` で作成し、`cf deploy --prebuilt --mode preview` で公開する。
+ビルドとデプロイのモードが違うと `cf` はエラーにする。`--mode` を省くと確認されないので、デプロイ時は必ず付ける。
+PR ごとの Worker 名（`imeankenshin-com-pr-<番号>`）は `cloudflare.config.ts` の preview モードが `PR_NUMBER` から決める。
+公開 URL は `cf workers get <Worker 名>` の `subdomain.url` から取得する。
 
 #### プレビューのデータ
 
@@ -154,7 +157,7 @@ PR ごとの Worker 名は `wrangler deploy --name imeankenshin-com-pr-<番号>`
 - URL は公開される。閲覧者を限定する場合は、プレビュー Worker に
   [Cloudflare Access](https://developers.cloudflare.com/workers/configuration/access/) を設定する。
 
-仕組みは [Wrangler environments](https://developers.cloudflare.com/workers/wrangler/environments/)
+仕組みは [cf のモード](https://developers.cloudflare.com/cf/projects/)、[cf の CI](https://developers.cloudflare.com/cf/ci/)
 と [GitHub Actions からのデプロイ](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/) を参照。
 
 ## 代替: Vercel

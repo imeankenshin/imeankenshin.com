@@ -11,8 +11,8 @@ import { viteEmdashAdminLazyIcons } from "./scripts/vite-emdash-admin-lazy-icons
 const publicCache = { maxAge: 300, swr: 86_400 };
 
 // 本番: Cloudflare Workers + Hyperdrive(PostgreSQL) + R2
-// ローカル: 同じ Worker ランタイムで、Hyperdrive は wrangler.jsonc の
-// localConnectionString（docker compose の Postgres）に接続する
+// ローカル: 同じ Worker ランタイムで、Hyperdrive は cloudflare.config.ts の
+// dev.connectionString（docker compose の Postgres）に接続する
 export default defineConfig({
 	i18n: {
 		locales: ["ja"],

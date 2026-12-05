@@ -38,19 +38,20 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # テスト・型チェックは ci.yml の check ジョブが担当する。ここではプレビュー用にビルドするだけ。
-      - run: pnpm build
+      # Worker 名は cloudflare.config.ts の preview モードが PR_NUMBER から決める。
+      - run: pnpm build --mode preview
         env:
-          CLOUDFLARE_ENV: preview
+          PR_NUMBER: ${{ github.event.pull_request.number }}
       - name: Create or update Cloudflare Preview
         id: deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CF_SEND_TELEMETRY: "false"
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/cloudflare-preview.jsonl
         run: |
-          pnpm exec wrangler deploy --name "imeankenshin-com-pr-${PR_NUMBER}"
-          url="$(jq -ser '[.[] | select(.type == "deploy")] | last | .targets[] | select(endswith(".workers.dev")) | if startswith("https://") then . else "https://" + . end' "$WRANGLER_OUTPUT_FILE_PATH")"
+          pnpm exec cf deploy --prebuilt --mode preview
+          url="$(pnpm exec cf workers get "imeankenshin-com-pr-${PR_NUMBER}" | jq -er '.subdomain.url')"
           echo "url=$url" >> "$GITHUB_OUTPUT"
           printf '### PR preview\n\n%s\n' "$url" >> "$GITHUB_STEP_SUMMARY"
       - name: Update preview comment
@@ -80,23 +81,17 @@ jobs:
     timeout-minutes: 10
     environment: preview
     steps:
-      # クローズ時は信頼されたベースブランチの設定・依存関係を使う。
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          persist-credentials: false
-      - uses: pnpm/action-setup@v4
+      # PR のコードは実行しない。ベースの SHA が cf 移行前でも削除できるよう、
+      # リポジトリをチェックアウトせず、package.json と同じ版の cf を直接使う。
       - uses: actions/setup-node@v4
         with:
           node-version: 22.23.4
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
       - name: Delete Cloudflare Preview
         run: |
           deletion_log="${RUNNER_TEMP}/cloudflare-preview-delete.log"
-          if pnpm exec wrangler delete --name "imeankenshin-com-pr-${PR_NUMBER}" --force > "$deletion_log" 2>&1; then
+          if npx --yes cf@1.0.0-rc.7 workers delete "imeankenshin-com-pr-${PR_NUMBER}" --force > "$deletion_log" 2>&1; then
             cat "$deletion_log"
-          elif grep -Eq '\[code: (10007|10090)\]' "$deletion_log"; then
+          elif grep -Eq '\[(10007|10090)\]' "$deletion_log"; then
             echo "Preview Worker is already absent; nothing to delete."
           else
             cat "$deletion_log" >&2
@@ -105,4 +100,5 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CF_SEND_TELEMETRY: "false"
           PR_NUMBER: ${{ github.event.pull_request.number }}

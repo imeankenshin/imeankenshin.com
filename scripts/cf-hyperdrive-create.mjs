@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Cloudflare CLI (cf) で Hyperdrive 設定を作成し、wrangler.jsonc に ID を書き込む。
+// Cloudflare CLI (cf) で Hyperdrive 設定を作成し、cloudflare.config.ts に ID を書き込む。
 //
 //   DATABASE_URL='postgres://user:pass@host:5432/db' pnpm cf:hyperdrive:create
 //   （--dry-run を付けると送信内容を確認するだけ。パスワードは伏せて表示される）
@@ -51,15 +51,17 @@ try {
 	const id = out.match(/"id"\s*:\s*"([0-9a-f]{32})"/)?.[1];
 	if (!id) throw new Error("cf の出力から Hyperdrive ID を読み取れませんでした");
 
-	const path = new URL("../wrangler.jsonc", import.meta.url);
+	const path = new URL("../cloudflare.config.ts", import.meta.url);
 	const config = readFileSync(path, "utf8");
 	if (config.includes(PLACEHOLDER)) {
 		writeFileSync(path, config.replace(PLACEHOLDER, id));
-		console.log(`Hyperdrive "${NAME}" を作成し、wrangler.jsonc に ID ${id} を書き込みました。`);
+		console.log(
+			`Hyperdrive "${NAME}" を作成し、cloudflare.config.ts に ID ${id} を書き込みました。`,
+		);
 	} else {
 		console.log(
 			`Hyperdrive "${NAME}" を作成しました（ID: ${id}）。\n` +
-				"wrangler.jsonc には別の ID が設定済みのため変更していません。使う場合は hyperdrive[0].id を書き換えてください。",
+				"cloudflare.config.ts には別の ID が設定済みのため変更していません。使う場合は HYPERDRIVE の id を書き換えてください。",
 		);
 	}
 } catch (error) {

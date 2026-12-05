@@ -38,8 +38,11 @@ jobs:
         env:
           # Cloudflare Web Analytics site token, inlined into the HTML at build time (public, not a secret)
           PUBLIC_CF_WEB_ANALYTICS_TOKEN: ${{ vars.PUBLIC_CF_WEB_ANALYTICS_TOKEN }}
+      # pnpm build の Build Output（.cloudflare/output）をそのまま公開する。
+      # --mode production を省くと、記録されたモードを確かめずに公開されるので必ず付ける。
       - name: Deploy to Cloudflare Workers
-        run: pnpm exec wrangler deploy
+        run: pnpm exec cf deploy --prebuilt --mode production
         env:
+          CF_SEND_TELEMETRY: "false"
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
