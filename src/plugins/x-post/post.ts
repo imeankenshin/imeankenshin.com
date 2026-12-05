@@ -167,20 +167,14 @@ function unescapeHtml(raw: string): { text: string; fromRaw: (index: number) => 
 
 const LINKED_FACETS = new Set(["media", "url", "mention", "hashtag"]);
 
-/** facet の位置の文字列が、facet の内容と合っているか */
+/** facet（type は LINKED_FACETS のどれか）の位置の文字列が、facet の内容と合っているか */
 function facetMatches(type: string, slice: string, original: string | undefined): boolean {
-	if (!original) return false;
-	switch (type) {
-		case "media":
-		case "url":
-			return slice === original;
-		case "mention":
-			return /^[@＠]/.test(slice) && slice.slice(1).toLowerCase() === original.toLowerCase();
-		case "hashtag":
-			return /^[#＃]/.test(slice) && slice.slice(1) === original;
-		default:
-			return false;
-	}
+	if (type === "media" || type === "url") return slice === original;
+	// X のユーザー名とハッシュタグは大文字小文字を区別しない
+	return (
+		(type === "mention" ? /^[@＠]/ : /^[#＃]/).test(slice) &&
+		slice.slice(1).toLowerCase() === original?.toLowerCase()
+	);
 }
 
 function isOffsetPair(value: unknown): value is [number, number] {
@@ -199,7 +193,9 @@ function isOffsetPair(value: unknown): value is [number, number] {
  *
  * 位置の数え方はポストによって違う（文字単位か UTF-16 か、&amp; などを戻す前か後か）。
  * 各 facet について、位置の文字列が facet の内容と合う数え方を探して使う。どれでも合わない facet
- * （長文のポストの画像の位置は短い版の本文のもの、など）は使わない。表示範囲は、facet で多く合った数え方で読む
+ * （長文のポストの画像の位置は短い版の本文のもの、など）は使わない。表示範囲は、facet で多く合った数え方で読む。
+ * 票が並んだら（絵文字で増える単位と &amp; などで増える文字が偶然釣り合うと起きる）、表示範囲の終わりが
+ * 本文の終わりに落ちる数え方を選ぶ。表示範囲の端がサロゲートペアの間に落ちる数え方は、表示範囲には使わない
  */
 function toTextParts(rawText: unknown, fallbackText: unknown): XPostTextPart[] {
 	const raw = isRecord(rawText) && typeof rawText.text === "string" ? rawText.text : undefined;
@@ -235,24 +231,36 @@ function toTextParts(rawText: unknown, fallbackText: unknown): XPostTextPart[] {
 		});
 		if (matched.length === 0) continue;
 		for (const index of matched) votes[index]!++;
-		candidates.push({ facet: { ...facet, type: facet.type, indices: facet.indices }, matched });
+		candidates.push({ facet: facet as Facet, matched });
 	}
-	// 最も多く合った数え方を本文全体の数え方とする。facet は、合った中で票の多い数え方で読む
-	const best = (indices: number[]) =>
-		indices.reduce((a, b) => (votes[b]! > votes[a]! ? b : a), indices[0] ?? 0);
+	// 最も多く合った数え方を本文全体の数え方とする。facet は、合った中で票の多い数え方で読む（合った数え方は必ず 1 つ以上ある）
+	const best = (indices: number[]) => indices.reduce((a, b) => (votes[b]! > votes[a]! ? b : a));
 	const facets = candidates.map(({ facet, matched }): Facet => {
 		const read = readings[best(matched)]!;
 		return { ...facet, indices: [read(facet.indices[0]), read(facet.indices[1])] };
 	});
 
-	// 返信の先頭の @ユーザー名 や末尾の画像リンクは表示範囲の外にある
-	const read = readings[best(readings.map((_, index) => index))]!;
-	const range = isRecord(rawText) ? rawText.display_text_range : undefined;
+	/** 表示範囲を、facet で多く合った数え方で読む */
+	const readRange = (range: [number, number]): [number, number] => {
+		// 票が並ぶ数え方は、どれもすべての facet に同じ位置で合う。違いが出るのは表示範囲の終わりが本文の
+		// 終わりのとき（画像リンクなどの facet が後ろにあれば、その前で終わりがそろう）。正しくない数え方では、
+		// 終わりが文字の途中（&amp; の途中）や本文の途中に落ちる
+		const endsText = (index: number) => readings[index]!(range[1]) === text.length;
+		// 表示範囲の端がサロゲートペアの間に落ちる数え方は使わない（絵文字が半分に割れる）。
+		// 文字単位の数え方は必ず文字の境目に落ちるので、候補は空にならない
+		const whole = readings.flatMap((read, index) =>
+			range.some((offset) => /^[\uDC00-\uDFFF]/.test(text.slice(read(offset)))) ? [] : [index],
+		);
+		const mostVotes = Math.max(...whole.map((index) => votes[index]!));
+		const tied = whole.filter((index) => votes[index] === mostVotes);
+		const read = readings[tied.find(endsText) ?? tied[0]!]!;
+		return [read(range[0]), read(range[1])];
+	};
+	// 返信の先頭の @ユーザー名 や末尾の画像リンクは表示範囲の外にある。
 	// 本文の外を指す範囲（壊れたデータ）は使わず、本文をすべて出す
+	const rawRange = isRecord(rawText) ? rawText.display_text_range : undefined;
 	const [start, end] =
-		isOffsetPair(range) && range[1] <= raw.length
-			? [read(range[0]), read(range[1])]
-			: [0, text.length];
+		isOffsetPair(rawRange) && rawRange[1] <= raw.length ? readRange(rawRange) : [0, text.length];
 	const shown = facets
 		.filter(({ indices: [from, to] }) => start <= from && to <= end)
 		.toSorted((a, b) => a.indices[0] - b.indices[0]);
@@ -286,16 +294,12 @@ function toTextParts(rawText: unknown, fallbackText: unknown): XPostTextPart[] {
 				if (handle) parts.push({ text: text.slice(from, to), href: xUrl(handle) });
 				else pushText(text.slice(from, to));
 				break;
+			// 使う facet は original が合ったものだけなので、original は必ずある
 			case "hashtag":
-				if (original)
-					parts.push({
-						text: text.slice(from, to),
-						href: xUrl(`hashtag/${encodeURIComponent(original)}`),
-					});
-				else pushText(text.slice(from, to));
-				break;
-			default:
-				pushText(text.slice(from, to));
+				parts.push({
+					text: text.slice(from, to),
+					href: xUrl(`hashtag/${encodeURIComponent(original!)}`),
+				});
 		}
 	}
 	pushText(text.slice(cursor, end));
