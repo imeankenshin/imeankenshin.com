@@ -54,6 +54,30 @@ jobs:
           url="$(pnpm exec cf workers get "imeankenshin-com-pr-${PR_NUMBER}" | jq -er '.subdomain.url')"
           echo "url=$url" >> "$GITHUB_OUTPUT"
           printf '### PR preview\n\n%s\n' "$url" >> "$GITHUB_STEP_SUMMARY"
+      # Temporary experiment for this draft only. Capture anonymous preview HTML
+      # outside the authenticated deploy step and keep it out of the source tree.
+      - name: Snapshot the preview homepage for the static delivery test
+        if: github.head_ref == 't3/investigate-runtime-speedup' && github.event.pull_request.draft
+        env:
+          PREVIEW_URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          assets=.cloudflare/output/v1/workers/default/assets
+          mkdir "$assets/static-test"
+          curl --silent --show-error --fail --retry 5 --retry-all-errors --max-time 25 \
+            -H 'Accept: text/html' -D "$RUNNER_TEMP/preview-headers" \
+            -o "$assets/static-test/index.html" "${PREVIEW_URL%/}/?utm_source=snapshot-$GITHUB_SHA"
+          grep -iq '^content-type: text/html' "$RUNNER_TEMP/preview-headers"
+          grep -iq '^x-robots-tag: noindex' "$RUNNER_TEMP/preview-headers"
+          grep -iq '<main' "$assets/static-test/index.html"
+          printf '\n/static-test/*\n  X-Robots-Tag: noindex, nofollow\n  X-Static-Test: 1\n' >> "$assets/_headers"
+      - name: Deploy the same preview with the static comparison route
+        if: github.head_ref == 't3/investigate-runtime-speedup' && github.event.pull_request.draft
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CF_SEND_TELEMETRY: "false"
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: pnpm exec cf deploy --prebuilt --mode preview
       - name: Update preview comment
         uses: actions/github-script@v7
         env:

@@ -115,3 +115,60 @@ CMSルートをそのまま `prerender` にする変更はしない。
 - [EmDash Route Caching](https://docs.emdashcms.com/deployment/route-caching/)
 - [EmDash Cloudflare](https://docs.emdashcms.com/deployment/cloudflare/)
 - [Cloudflare Workers Cache](https://developers.cloudflare.com/workers/cache/)
+
+## キャッシュ MISS の再調査（2026-12-19）
+
+```bash
+PERF_PAIRS=1 SAMPLES=6 pnpm perf
+PERF_PAIRS=1 SAMPLES=6 pnpm perf https://imeankenshin.com/posts
+```
+
+公開 URL にペアごとに異なる `utm_source` を追加し、同じ URL に別接続で 2 回 GET する。
+リクエスト数は SAMPLES の 2 倍。先頭のリクエストだけで p95 を判定し、先頭に MISS 以外が混ざるか、
+いずれかが 200 以外でも失敗する。通常の `pnpm perf` は従来どおり URL を変えない。
+`byResponse` は順番に関係なく実際の応答を分類する。MISS でも Worker や DB の再起動は強制できない。
+EmDash 1.8 の初期化時だけ出る `rt.db` があれば missWithInit、これがなく `rt;dur=0` なら
+missWarm、それ以外の MISS は missUnknown。HIT の Server-Timing は保存時の値なので集計しない。
+
+[計測値](cold-requests.csv) は NRT からトップ 12 ペア、/posts 6 ペア。HTML の MISS は全て remote-SIN。
+静的配信の参考に favicon 6 回（初回のみ）と CSS 6 ペアも計測した。pair はパスごとの番号。
+TTFB の p50 はスクリプトと同じ nearest rank で算出した。
+
+| 応答                         | 件数 | p50    | 範囲        |
+| ---------------------------- | ---- | ------ | ----------- |
+| HTML MISS、EmDash 初期化あり | 11   | 700 ms | 572–1251 ms |
+| HTML MISS、初期化済み        | 7    | 226 ms | 213–280 ms  |
+| HTML HIT                     | 18   | 74 ms  | 52–98 ms    |
+| 静的ファイル MISS            | 12   | 98 ms  | 70–362 ms   |
+
+初期化ありの各 TTFB から EmDash ミドルウェア全体（mw）を引いた残りの p50 は 559 ms。
+これには接続、配信経路、Worker 起動などが含まれ、内訳はこの計測からは分からない。
+rt.db は rt に、rt と render は mw に含まれる。DB や描画だけを短縮しても目標の 70 ms には届かない。
+
+次の検証候補はプレビュー環境で同じトップ HTML を静的アセットとして別 URL に置き、
+同じ拠点から両方の MISS を交互に測ること。上の静的ファイルは内容もサイズも異なり、HTML の実測ではない。
+本番採用には、更新・削除・予約公開の反映、プレビューの隔離、Markdown との出し分けも検証する。
+
+## 静的 HTML のローカルプレビュー検証（2026-12-19）
+
+`pnpm build --mode preview` の生成物だけに Hyperdrive のローカル接続先（独立した PostgreSQL 17）を設定し、
+`astro preview` で初期化を済ませた。匿名 GET で取得したトップを生成物の
+`assets/static-test/index.html` に置き、生成物の `_headers` で `/static-test/*` に
+`X-Robots-Tag: noindex, nofollow` と識別用の `X-Static-Test: 1` を追加した。
+静的配信ではプレビュー用 Worker を通らないため、noindex は別途必要になる。
+
+[全 96 件の計測値](static-preview.csv)。各条件で 12 回サーバーを再起動。
+各回で `/` と `/static-test/` を交互に 2 周し、先に読むパスを毎回入れ替えた。
+毎回別接続で異なる utm_source と `Accept: text/html` を送信。すべて 200、noindex、
+同一内容（108,689 バイト）。EmDash の初回だけ rt.db があり、静的応答に Server-Timing はなかった。
+以下は TTFB の中央値（偶数件では中央 2 件の平均）。
+
+| 条件                                                  | 各経路の件数 |    EmDash | 静的 HTML |     比率 |
+| ----------------------------------------------------- | -----------: | --------: | --------: | -------: |
+| 再起動直後の最初の 1 件のみ（local、order 1）         |            6 | 311.58 ms | 234.82 ms |  1.33 倍 |
+| favicon を先に取得、各経路の初回（primed、order 1–2） |           12 |  77.10 ms |   4.77 ms | 16.15 倍 |
+| 同じプロセスで各経路の 2 回目（primed、order 3–4）    |           12 |  22.87 ms |   3.92 ms |  5.84 倍 |
+
+ローカルでは静的応答がすべて HIT と表示された。favicon の先読みはシミュレーター起動の
+影響を減らすため。実際の配信拠点での MISS、TLS、Singapore への往復は測れていない。
+この結果から本番での 10 倍の改善は判断できない。検証用 HTML はビルドし直して削除した。
