@@ -6,7 +6,6 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, fontProviders } from "astro/config";
 import emdash from "emdash/astro";
 import { viteDevtoolsAstroBuild } from "./scripts/vite-devtools-astro-build.mjs";
-import { viteEmdashAdminLazyIcons } from "./scripts/vite-emdash-admin-lazy-icons.mjs";
 
 const publicCache = { maxAge: 300, swr: 86_400 };
 
@@ -134,8 +133,6 @@ export default defineConfig({
 		plugins: [
 			// DevTools の Rolldown パネルの「Run build」で vite build ではなく astro build を実行する
 			viteDevtoolsAstroBuild(),
-			// 管理画面が Phosphor の全アイコンを最初に読み込むのを防ぐ（詳細はファイル冒頭のコメント）
-			viteEmdashAdminLazyIcons(),
 		],
 	},
 });
