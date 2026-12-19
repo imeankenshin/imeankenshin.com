@@ -172,3 +172,24 @@ rt.db は rt に、rt と render は mw に含まれる。DB や描画だけを�
 ローカルでは静的応答がすべて HIT と表示された。favicon の先読みはシミュレーター起動の
 影響を減らすため。実際の配信拠点での MISS、TLS、Singapore への往復は測れていない。
 この結果から本番での 10 倍の改善は判断できない。検証用 HTML はビルドし直して削除した。
+
+## Cloudflare PR プレビューでの静的 HTML 検証（2026-12-19）
+
+[PR #40](https://github.com/imeankenshin/imeankenshin.com/pull/40) の 038da80 で
+[96 件を計測](hosted-preview.csv)。NRT から各回新しい utm_source を使い、
+`/` と `/static-test/` を交互に 2 周、先に読むパスは毎回入れ替えた。
+各 GET は別接続で Accept は text/html。全件 200、noindex、109,380 バイトで内容も一致。
+静的配信は X-Static-Test: 1 と Server-Timing がないことで確認した。
+初回は全件 MISS。init 列は MISS に rt.db があった場合のみ 1。再訪は EmDash が HIT、静的 HTML が REVALIDATED。
+
+| 条件                   | ペア数 | EmDash 中央値 | 静的 HTML 中央値 | 中央値の比 |
+| ---------------------- | -----: | ------------: | ---------------: | ---------: |
+| MISS 全体              |     24 |        397 ms |           117 ms |    3.40 倍 |
+| うち EmDash 初期化あり |     11 |      1,005 ms |           127 ms |    7.93 倍 |
+| うち初期化済み         |     13 |        255 ms |           114 ms |    2.24 倍 |
+| 再訪                   |     24 |         80 ms |            94 ms |    0.85 倍 |
+
+TTFB の中央値は中央 2 件があればその平均。MISS の各ペアの比の中央値は 2.51 倍で、
+10 倍以上は 24 組中 2 組。両経路で秒単位の遅延があり、外れ値を含めた MISS の p95
+（nearest rank）は EmDash 3,034 ms、静的 4,085 ms。単一拠点・少数の計測であり、
+長い待ち時間の改善や本番での 10 倍の高速化は確認できなかった。
