@@ -1,0 +1,13 @@
+diff --git a/dist/image-endpoint.mjs b/dist/image-endpoint.mjs
+index a2b6e00ce771b2c4031b731989851bd48a25405d..38c3ab0ab0e2a63f3ce386647f33224987ea356d 100644
+--- a/dist/image-endpoint.mjs
++++ b/dist/image-endpoint.mjs
+@@ -129,6 +129,8 @@ const GET = async (ctx) => {
+ 		const source = await storage.download(key);
+ 		unusedBody = source.body;
+ 		if (!source.contentType.startsWith("image/")) return serveOriginal(source);
++		// Preserve animated GIFs even when Astro requests a WebP variant.
++		if (/^image\/gif(?:\s*;|$)/i.test(source.contentType)) return serveOriginal(source);
+ 		const images = resolveImagesBinding();
+ 		const parsed = parseTransformParams(url.searchParams);
+ 		if (!images || !parsed.ok) return serveOriginal(source);
