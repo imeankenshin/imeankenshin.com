@@ -2,20 +2,21 @@ name: PR preview
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, closed]
+    types: [opened, synchronize, reopened, closed, ready_for_review, converted_to_draft]
 
 permissions:
   contents: read
 
-concurrency:
-  group: cloudflare-preview-${{ github.event.pull_request.number }}
-  # 公開処理を途中で止めず、クローズ時の削除を最後に実行する。
-  cancel-in-progress: false
-
 jobs:
   preview:
+    concurrency: &preview-concurrency
+      group: cloudflare-preview-${{ github.event.pull_request.number }}
+      # 公開処理を途中で止めず、クローズ時の削除を最後に実行する。
+      cancel-in-progress: false
     if: >-
       github.event.action != 'closed' &&
+      (github.head_ref == 't3/investigate-runtime-speedup' ||
+       (github.event.action != 'ready_for_review' && github.event.action != 'converted_to_draft')) &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.user.login != 'dependabot[bot]' &&
       github.actor != 'dependabot[bot]'
@@ -96,6 +97,7 @@ jobs:
             }
 
   cleanup:
+    concurrency: *preview-concurrency
     if: >-
       github.event.action == 'closed' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
