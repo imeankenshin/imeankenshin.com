@@ -8,7 +8,7 @@ overrides:
   '@napi-rs/wasm-runtime@1.2.4>@emnapi/runtime': 1.11.3
 
 patchedDependencies:
-  '@emdash-cms/cloudflare@1.8.0': ddf685e4bfa3f25d91b47ff38cea46c58b7756212c4d18ebc2b37e7611c06b8e
+  '@emdash-cms/cloudflare@1.8.0': 9abe9f7168421484be580710a074cf7e2338992f5759585b1c77cba8ebd8125a
 
 importers:
 
@@ -22,7 +22,7 @@ importers:
         version: 7.1.4(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(@vitejs/devtools@0.8.2)(esbuild@0.28.2)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(yaml@2.9.1)
       '@emdash-cms/cloudflare':
         specifier: ^1.8.0
-        version: 1.8.0(patch_hash=ddf685e4bfa3f25d91b47ff38cea46c58b7756212c4d18ebc2b37e7611c06b8e)(7a7a6ceb0d6dbc57035c778a273cac17)
+        version: 1.8.0(patch_hash=9abe9f7168421484be580710a074cf7e2338992f5759585b1c77cba8ebd8125a)(7a7a6ceb0d6dbc57035c778a273cac17)
       astro:
         specifier: ^7.3.2
         version: 7.4.7(@types/node@26.6.12)(@vitejs/devtools@0.8.2)(esbuild@0.28.2)(yaml@2.9.1)
@@ -5723,7 +5723,7 @@ snapshots:
       - date-fns
       - zod
 
-  '@emdash-cms/cloudflare@1.8.0(patch_hash=ddf685e4bfa3f25d91b47ff38cea46c58b7756212c4d18ebc2b37e7611c06b8e)(7a7a6ceb0d6dbc57035c778a273cac17)':
+  '@emdash-cms/cloudflare@1.8.0(patch_hash=9abe9f7168421484be580710a074cf7e2338992f5759585b1c77cba8ebd8125a)(7a7a6ceb0d6dbc57035c778a273cac17)':
     dependencies:
       '@astrojs/cloudflare': 15.0.0-beta.6(@types/node@26.6.12)(@vitejs/devtools@0.8.2)(astro@7.4.7(@types/node@26.6.12)(@vitejs/devtools@0.8.2)(esbuild@0.28.2)(yaml@2.9.1))(esbuild@0.28.2)(workerd@1.20261201.1)(yaml@2.9.1)
       '@cloudflare/ai-search-snippet': 0.0.42
