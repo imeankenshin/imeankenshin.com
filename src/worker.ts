@@ -21,5 +21,5 @@ export default {
 		return response;
 	},
 	// cloudflare.config.ts の triggers.scheduled と同じ式にする（違う式の実行は無視される）
-	scheduled: createScheduledHandler({ generalCron: "0 * * * *" }),
+	scheduled: createScheduledHandler({ generalCron: "0 0 * * *" }),
 } satisfies ExportedHandler;

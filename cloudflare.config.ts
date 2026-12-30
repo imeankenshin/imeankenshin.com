@@ -45,9 +45,9 @@ export default defineConfig((ctx) => {
 					domains: ["imeankenshin.com"],
 					workersDev: false,
 					// 予約公開・メンテナンス用（src/worker.ts の scheduled ハンドラ）。
-					// 毎分だと Neon の compute が止まらず無料枠を超えるので 1 時間ごと。
+					// Neon の compute 使用量を抑えるため、毎日 0:00 UTC（日本時間 9:00）に実行。
 					// 変更するときは src/worker.ts の generalCron も同じ式にする。
-					triggers: [triggers.scheduled({ schedule: "0 * * * *" })],
+					triggers: [triggers.scheduled({ schedule: "0 0 * * *" })],
 					env: {
 						HYPERDRIVE: bindings.hyperdrive({
 							// `pnpm cf:hyperdrive:create` で作成した ID
