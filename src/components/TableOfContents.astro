@@ -1,9 +1,9 @@
 ---
 /**
- * ページ右端の目次（Notion 風）。
+ * 記事・固定ページの目次。
  * ふだんは見出しの数だけ短い線を縦に並べ、ホバー（またはキーボードでフォーカス）すると
  * 見出しの一覧を開く。読んでいる位置の見出しは線と一覧の両方で強調する。
- * 幅の狭い画面とタッチ端末には出さない（本文に重なり、ホバーもできないため）。
+ * 狭い画面とタッチ端末では右下のボタンで同じ一覧を開閉する。
  */
 import type { TocHeading } from "@/utils/toc";
 
@@ -21,7 +21,22 @@ const { headings } = Astro.props;
 				<span class="toc-line" style={`--depth: ${Math.min(h.depth, 2)}`} />
 			))}
 		</div>
-		<div class="toc-panel">
+		<button type="button" class="toc-toggle" aria-expanded="false" aria-controls="toc:panel">
+			目次
+			<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+				<path
+					d="m3 10 5-5 5 5"
+					stroke="currentColor"
+					stroke-width="1.75"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+				/>
+			</svg>
+		</button>
+		<div class="toc-panel" id="toc:panel">
+			<a class="toc-top" href="#">
+				↑　ページトップへ
+			</a>
 			<ol>
 				{headings.map((h) => (
 					<li>
@@ -47,8 +62,9 @@ const { headings } = Astro.props;
 	};
 
 	function initToc(toc: HTMLElement) {
+		const toggle = toc.querySelector<HTMLButtonElement>(".toc-toggle")!;
 		const panel = toc.querySelector<HTMLElement>(".toc-panel")!;
-		const links = [...toc.querySelectorAll<HTMLAnchorElement>(".toc-panel a")];
+		const links = [...toc.querySelectorAll<HTMLAnchorElement>(".toc-panel li a")];
 		const lines = [...toc.querySelectorAll<HTMLElement>(".toc-line")];
 		const targets = links.map((a) => document.getElementById(idOf(a.hash)));
 		let active = -1;
@@ -63,6 +79,20 @@ const { headings } = Astro.props;
 			else if (bottom > panel.scrollTop + panel.clientHeight)
 				panel.scrollTop = bottom - panel.clientHeight;
 		};
+
+		const closePanel = () => toggle.setAttribute("aria-expanded", "false");
+		toggle.addEventListener("click", () => {
+			if (toggle.getAttribute("aria-expanded") === "true") return closePanel();
+			toggle.setAttribute("aria-expanded", "true");
+			if (links[active]) revealInPanel(links[active]);
+			else panel.scrollTop = 0;
+		});
+		document.addEventListener("click", (event) => {
+			if (!toc.contains(event.target as Node)) closePanel();
+		});
+		document.addEventListener("focusin", (event) => {
+			if (!toc.contains(event.target as Node)) closePanel();
+		});
 
 		const setActive = (index: number) => {
 			if (index === active) return;
@@ -154,6 +184,7 @@ const { headings } = Astro.props;
 			{ passive: true },
 		);
 		window.addEventListener("resize", () => {
+			if (!toggle.getClientRects().length) closePanel();
 			schedule();
 			// 一覧の高さが変わったり、幅が広がって目次が現れたりすると、強調した項目がはみ出すことがある。
 			// 強調する項目は変わらないこともあるので、update() のあとでここでも見える位置へ動かす
@@ -172,7 +203,13 @@ const { headings } = Astro.props;
 			},
 			{ passive: true },
 		);
-		window.addEventListener("touchmove", unpin, { passive: true });
+		window.addEventListener(
+			"touchmove",
+			(event) => {
+				if (!toc.contains(event.target as Node)) unpin();
+			},
+			{ passive: true },
+		);
 		// ページのスクロールバーを押したとき（イベントを出さないブラウザでは、止まったときの位置で判定する）
 		window.addEventListener("pointerdown", (event) => {
 			const root = document.documentElement;
@@ -206,9 +243,15 @@ const { headings } = Astro.props;
 			)
 				return;
 			const link = (event.target as Element).closest<HTMLAnchorElement>(".toc-panel a");
-			const index = link ? links.indexOf(link) : -1;
+			if (!link) return;
+			closePanel();
+			if (link.classList.contains("toc-top")) {
+				unpin();
+				return;
+			}
+			const index = links.indexOf(link);
 			const target = targets[index];
-			if (!link || !target) return;
+			if (!target) return;
 			event.preventDefault();
 
 			if (location.hash !== link.hash) history.pushState(null, "", link.hash);
@@ -227,6 +270,11 @@ const { headings } = Astro.props;
 		const reopen = () => toc.removeAttribute("data-dismissed");
 		document.addEventListener("keydown", (event) => {
 			if (event.key !== "Escape") return;
+			if (toggle.getAttribute("aria-expanded") === "true") {
+				closePanel();
+				toggle.focus({ preventScroll: true });
+				return;
+			}
 			if (toc.matches(":hover") || toc.contains(document.activeElement)) {
 				toc.setAttribute("data-dismissed", "");
 			}
@@ -242,7 +290,9 @@ const { headings } = Astro.props;
 </script>
 
 <style>
-	.toc {
+	.toc,
+	.toc-toggle,
+	.toc .toc-top {
 		display: none;
 	}
 
@@ -309,18 +359,20 @@ const { headings } = Astro.props;
 			opacity 0.15s ease 0.1s,
 			transform 0.15s ease 0.1s;
 	}
-	/* マウスのクリックでフォーカスが残っても開きっぱなしにならないよう、:focus-visible だけで開く */
-	.toc:not([data-dismissed]):hover .toc-panel,
-	.toc:not([data-dismissed]):has(a:focus-visible) .toc-panel {
-		opacity: 1;
-		pointer-events: auto;
-		transform: translate(0, -50%);
-		transition-delay: 0s;
-	}
-	.toc:not([data-dismissed]):hover .toc-rail,
-	.toc:not([data-dismissed]):has(a:focus-visible) .toc-rail {
-		opacity: 0;
-		transition-delay: 0s;
+	@media screen and (min-width: 64rem) and (hover: hover) {
+		/* マウスのクリックでフォーカスが残っても開きっぱなしにならないよう、:focus-visible だけで開く */
+		.toc:not([data-dismissed]):hover .toc-panel,
+		.toc:not([data-dismissed]):has(a:focus-visible) .toc-panel {
+			opacity: 1;
+			pointer-events: auto;
+			transform: translate(0, -50%);
+			transition-delay: 0s;
+		}
+		.toc:not([data-dismissed]):hover .toc-rail,
+		.toc:not([data-dismissed]):has(a:focus-visible) .toc-rail {
+			opacity: 0;
+			transition-delay: 0s;
+		}
 	}
 
 	.toc ol {
@@ -351,6 +403,101 @@ const { headings } = Astro.props;
 		color: var(--fg);
 		border-radius: 0 6px 6px 0;
 		box-shadow: inset 2px 0 0 var(--fg);
+	}
+
+	@media screen and (width < 64rem), screen and (hover: none) {
+		.toc {
+			display: block;
+			position: fixed;
+			z-index: 10;
+			right: max(1rem, env(safe-area-inset-right));
+			bottom: calc(1rem + env(safe-area-inset-bottom));
+		}
+		:global(body:has(.toc) .site-footer .wrap) {
+			padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+		}
+		.toc-rail {
+			display: none;
+		}
+		.toc-toggle {
+			display: flex;
+			align-items: center;
+			gap: 0.5rem;
+			min-height: 2.75rem;
+			padding: 0.5rem 1rem;
+			border: 1px solid var(--line);
+			border-radius: 2rem;
+			background: var(--button-bg);
+			box-shadow: 0 3px 14px rgb(0 0 0 / 0.12);
+			color: var(--fg);
+			font-family: var(--font-ui);
+			font-size: 0.9375rem;
+			font-weight: 600;
+			cursor: pointer;
+		}
+		.toc-toggle[aria-expanded="true"] svg {
+			transform: rotate(180deg);
+		}
+		.toc-panel {
+			top: auto;
+			bottom: calc(100% + 0.625rem);
+			right: 0;
+			min-width: 0;
+			max-width: none;
+			width: min(24rem, 100vw - 2rem);
+			max-height: min(65dvh, 100dvh - 6rem - env(safe-area-inset-bottom));
+			padding: 0.75rem 1rem;
+			visibility: hidden;
+			transform: translateY(0.5rem);
+			transition-delay: 0s;
+		}
+		.toc-toggle[aria-expanded="true"] + .toc-panel {
+			visibility: visible;
+			opacity: 1;
+			pointer-events: auto;
+			transform: none;
+		}
+		.toc a {
+			min-height: 2.75rem;
+			padding: 0.625rem 0.25rem 0.625rem calc(1.5rem + var(--depth, 0) * 0.875rem);
+			font-size: 0.9375rem;
+			line-height: 1.6;
+			overflow-wrap: anywhere;
+		}
+		.toc .toc-top {
+			display: block;
+			padding-left: 0.125rem;
+		}
+		.toc li a {
+			position: relative;
+			font-weight: 500;
+		}
+		.toc li:not(:last-child) a::after {
+			content: "";
+			position: absolute;
+			left: 0.4375rem;
+			top: 1.8125rem;
+			height: calc(100% - 0.875rem);
+			width: 2px;
+			background: var(--line-strong);
+		}
+		.toc li a::before {
+			content: "";
+			position: absolute;
+			left: 0.25rem;
+			top: 1.125rem;
+			width: 0.5rem;
+			height: 0.5rem;
+			border-radius: 50%;
+			background: var(--line-strong);
+		}
+		.toc a[aria-current="location"] {
+			box-shadow: none;
+			font-weight: 700;
+		}
+		.toc li a[aria-current="location"]::before {
+			background: var(--fg);
+		}
 	}
 
 	/* 目次から飛んだ見出しにはフォーカスを移すが、マウスで押したときに枠は出さない */
