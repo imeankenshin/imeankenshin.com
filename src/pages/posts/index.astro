@@ -2,6 +2,7 @@
 import { getEmDashCollection } from "emdash";
 import LiveSearch from "emdash/ui/search";
 import Base from "@/layouts/Base.astro";
+import { loadPostViews } from "@/utils/analytics";
 import { previewPosts } from "@/utils/preview-posts";
 import PostCard from "@/components/PostCard.astro";
 
@@ -13,6 +14,12 @@ const { entries, cacheHint, nextCursor } = await getEmDashCollection("posts", {
 });
 const useSamples = !cursor && entries.length === 0 && previewPosts.length > 0;
 const posts = useSamples ? previewPosts : entries;
+const views = useSamples
+	? new Map(previewPosts.map((post) => [post.id, post.views]))
+	: await loadPostViews(
+			Astro.url,
+			entries.map((post) => post.id),
+		);
 if (Astro.cache?.enabled) Astro.cache.set(cacheHint);
 ---
 
@@ -48,7 +55,7 @@ if (Astro.cache?.enabled) Astro.cache.set(cacheHint);
 		<ul class="post-grid">
 			{posts.map((post) => (
 				<li>
-					<PostCard post={post} />
+					<PostCard post={post} views={views?.get(post.id)} />
 				</li>
 			))}
 		</ul>

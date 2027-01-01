@@ -46,14 +46,21 @@ test("初回は履歴を分割取得し、以後は未集計の期間だけを�
 	const refresh = (time) => refreshPostViews(store, "account", "secret", time);
 	await refresh(end);
 	assert.equal(cursor, end - 3_600_000);
-	assert.deepEqual(await getPostViews(store, "記事"), { count: 26 * 11, since: "2026-07-06" });
-	assert.equal(await getPostViews(store, "unknown"), null);
+	const read = t.mock.method(store, "get");
+	const views = await getPostViews(store, ["記事", "other", "unknown"]);
+	assert.equal(read.mock.callCount(), 1);
+	assert.deepEqual(views.get("記事"), { count: 26 * 11, since: "2026-07-06" });
+	assert.equal(views.get("other").count, 26);
+	assert.equal(views.has("unknown"), false);
 	await refresh(end);
 	await refresh(end - day);
 	assert.equal(request.mock.callCount(), 26);
 	await refresh(end + 2 * day);
 	assert.equal(cursor, end + 2 * day - 3_600_000);
-	assert.deepEqual(await getPostViews(store, "記事"), { count: 27 * 11, since: "2026-07-06" });
+	assert.deepEqual((await getPostViews(store, ["記事"])).get("記事"), {
+		count: 27 * 11,
+		since: "2026-07-06",
+	});
 });
 
 test("途中で失敗しても前回の累計を残し、再試行で二重計上しない", async (t) => {
@@ -64,9 +71,9 @@ test("途中で失敗しても前回の累計を残し、再試行で二重計�
 	await refreshPostViews(store, "account", "secret", end);
 	request.mock.mockImplementationOnce(async () => new Response(null, { status: 503 }), 27);
 	await assert.rejects(refreshPostViews(store, "account", "secret", end + 8 * day));
-	assert.equal((await getPostViews(store, "test")).count, 26);
+	assert.equal((await getPostViews(store, ["test"])).get("test").count, 26);
 	await refreshPostViews(store, "account", "secret", end + 8 * day);
-	assert.equal((await getPostViews(store, "test")).count, 28);
+	assert.equal((await getPostViews(store, ["test"])).get("test").count, 28);
 });
 
 test("API エラーや不正な集計値で前回の PV を上書きしない", async (t) => {
@@ -84,6 +91,6 @@ test("API エラーや不正な集計値で前回の PV を上書きしない", 
 });
 
 test("KV が空または読み取れない場合は PV を非表示にする", async () => {
-	assert.equal(await getPostViews({ get: () => null }, "test"), null);
-	assert.equal(await getPostViews({ get: () => Promise.reject(new Error()) }, "test"), null);
+	assert.equal((await getPostViews({ get: () => null }, ["test"])).size, 0);
+	assert.equal((await getPostViews({ get: () => Promise.reject(new Error()) }, ["test"])).size, 0);
 });

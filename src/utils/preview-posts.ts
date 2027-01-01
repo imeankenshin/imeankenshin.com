@@ -1,4 +1,5 @@
 import type { ContentEntry, EmDashCollections } from "emdash";
+import type { PostViews } from "./post-views";
 
 // PR プレビューでだけ使う。DB・検索インデックス・KV には書き込まない。
 function samplePost(
@@ -8,7 +9,7 @@ function samplePost(
 	excerpt: string,
 	body: string,
 	count: number,
-): ContentEntry<EmDashCollections["posts"]> & { views: { count: number; since: string } } {
+): ContentEntry<EmDashCollections["posts"]> & { views: PostViews } {
 	const publishedAt = new Date(date);
 	return {
 		id,

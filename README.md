@@ -171,7 +171,7 @@ GraphQL の `rumPageloadEventsAdaptiveGroups.count` をホスト `imeankenshin.c
 
 - 本番ビルドでは GitHub Actions の既存の変数 `PUBLIC_CF_WEB_ANALYTICS_TOKEN`（計測用）と `CLOUDFLARE_ACCOUNT_ID` を使う。
 - 対象アカウントの **Account Analytics Read** 権限だけを持つ API トークンを作り、Cloudflare ダッシュボードで本番 Worker `imeankenshin-com` の「設定 → 変数とシークレット」に `ANALYTICS_API_TOKEN` としてシークレット登録する。公開用の変数には入れない。
-- 初回集計後、記事の読了時間の横に累計 PV を表示する。累計と集計期間は既存の SESSION KV の `analytics:post-views:total` に期限なしで保存する。更新失敗時は前回の値を使う。KV を削除すると保持期間より前の累計は復元できない。集計にない記事や編集画面では表示しない。
+- 初回集計後、ブログ一覧では公開日の横、記事ページでは読了時間の横に累計 PV を表示する。累計と集計期間は既存の SESSION KV の `analytics:post-views:total` に期限なしで保存する。更新失敗時は前回の値を使う。KV を削除すると保持期間より前の累計は復元できない。集計にない記事や編集画面では表示しない。
 
 ## 代替: Vercel
 

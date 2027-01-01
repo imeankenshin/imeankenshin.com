@@ -101,15 +101,23 @@ async function addPostViews(
 	}
 }
 
-export async function getPostViews(store: KVNamespace, slug: string) {
+export type PostViews = { count: number; since: string };
+
+// 一覧でも KV の読み取りは 1 回だけにする。
+export async function getPostViews(store: KVNamespace, slugs: string[]) {
+	const views = new Map<string, PostViews>();
 	try {
 		const snapshot = await store.get<Snapshot>(key, "json");
-		if (!snapshot) return null;
-		const count = snapshot.counts[`/posts/${slug}`];
-		if (count === undefined || !Number.isSafeInteger(count) || count < 0) return null;
-		return { count, since: new Date(snapshot.start).toISOString().slice(0, 10) };
+		if (!snapshot) return views;
+		const since = new Date(snapshot.start).toISOString().slice(0, 10);
+		for (const slug of slugs) {
+			const count = snapshot.counts[`/posts/${slug}`];
+			if (count !== undefined && Number.isSafeInteger(count) && count >= 0) {
+				views.set(slug, { count, since });
+			}
+		}
 	} catch {
 		// KV の障害で記事の表示を止めない。
-		return null;
 	}
+	return views;
 }

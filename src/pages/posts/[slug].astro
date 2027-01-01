@@ -11,10 +11,9 @@ import Base from "@/layouts/Base.astro";
 import AnchoredBlock from "@/components/AnchoredBlock.astro";
 import { extractMessageBubbleText } from "@/plugins/message-bubble/message";
 import TableOfContents from "@/components/TableOfContents.astro";
-import { webAnalyticsToken } from "@/utils/analytics";
-import { isEditorView } from "@/utils/editor-view";
+import { loadPostViews } from "@/utils/analytics";
 import { previewPosts } from "@/utils/preview-posts";
-import { getPostViews } from "@/utils/post-views";
+import ViewCount from "@/components/ViewCount.astro";
 import { formatDate } from "@/utils/date";
 import { getTocHeadings, provideHeadingAnchors } from "@/utils/toc";
 
@@ -68,11 +67,7 @@ async function findNeighbor(direction: "older" | "newer") {
 const [older, newer, views] = await Promise.all([
 	findNeighbor("older"),
 	findNeighbor("newer"),
-	!sample && webAnalyticsToken && !isEditorView(Astro.url)
-		? import("cloudflare:workers")
-				.then(({ env }) => getPostViews(env.SESSION, slug))
-				.catch(() => null)
-		: (sample?.views ?? null),
+	sample ? sample.views : loadPostViews(Astro.url, [slug]).then((counts) => counts?.get(slug)),
 ]);
 
 if (Astro.cache?.enabled) {
@@ -126,12 +121,7 @@ provideHeadingAnchors(Astro.request, headings);
 				)}
 				{post.data.publishedAt && " · "}
 				{readingMinutes} min read
-				{views !== null && (
-					<span title={`集計開始日：${views.since}`}>
-						{" "}
-						· 累計 {views.count.toLocaleString("ja-JP")} PV
-					</span>
-				)}
+				{views && <ViewCount views={views} />}
 			</p>
 			<h1 class="display title">
 				<span class="marker" {...post.edit.title}>
