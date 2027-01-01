@@ -11,6 +11,9 @@ import Base from "@/layouts/Base.astro";
 import AnchoredBlock from "@/components/AnchoredBlock.astro";
 import { extractMessageBubbleText } from "@/plugins/message-bubble/message";
 import TableOfContents from "@/components/TableOfContents.astro";
+import { webAnalyticsToken } from "@/utils/analytics";
+import { isEditorView } from "@/utils/editor-view";
+import { getPostViews } from "@/utils/post-views";
 import { formatDate } from "@/utils/date";
 import { getTocHeadings, provideHeadingAnchors } from "@/utils/toc";
 
@@ -56,7 +59,15 @@ async function findNeighbor(direction: "older" | "newer") {
 	return undefined;
 }
 
-const [older, newer] = await Promise.all([findNeighbor("older"), findNeighbor("newer")]);
+const [older, newer, views] = await Promise.all([
+	findNeighbor("older"),
+	findNeighbor("newer"),
+	webAnalyticsToken && !isEditorView(Astro.url)
+		? import("cloudflare:workers")
+				.then(({ env }) => getPostViews(env.SESSION, slug))
+				.catch(() => null)
+		: null,
+]);
 
 if (Astro.cache?.enabled) {
 	Astro.cache.set(cacheHint);
@@ -109,6 +120,12 @@ provideHeadingAnchors(Astro.request, headings);
 				)}
 				{post.data.publishedAt && " · "}
 				{readingMinutes} min read
+				{views !== null && (
+					<span title={`集計開始日：${views.since}`}>
+						{" "}
+						· 累計 {views.count.toLocaleString("ja-JP")} PV
+					</span>
+				)}
 			</p>
 			<h1 class="display title">
 				<span class="marker" {...post.edit.title}>

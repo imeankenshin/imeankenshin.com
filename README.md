@@ -160,6 +160,18 @@ PR ごとの Worker 名（`imeankenshin-com-pr-<番号>`）は `cloudflare.confi
 仕組みは [cf のモード](https://developers.cloudflare.com/cf/projects/)、[cf の CI](https://developers.cloudflare.com/cf/ci/)
 と [GitHub Actions からのデプロイ](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/) を参照。
 
+### 記事の閲覧数
+
+本番 Worker の毎朝 9 時（日本時間）の Cron で Cloudflare Web Analytics のページビューを取得する。
+初回は [Cloudflare の保持期間（6 か月）](https://developers.cloudflare.com/web-analytics/faq/) を考慮し、179 日前から取り込む。計測開始前や保持期間外の閲覧は含まない。
+反映の遅れを考慮して当日 8 時までを集計し、次回は前回の終了時刻から再開する。
+GraphQL の `rumPageloadEventsAdaptiveGroups.count` をホスト `imeankenshin.com` の記事パス別に集計する。
+サンプリングによる推計を含む場合がある。最大 7 日ずつ取得し、1 回の取得で 10,000 パスの上限に達した場合は更新を中止する。
+
+- 本番ビルドでは GitHub Actions の既存の変数 `PUBLIC_CF_WEB_ANALYTICS_TOKEN`（計測用）と `CLOUDFLARE_ACCOUNT_ID` を使う。
+- 対象アカウントの **Account Analytics Read** 権限だけを持つ API トークンを作り、Cloudflare ダッシュボードで本番 Worker `imeankenshin-com` の「設定 → 変数とシークレット」に `ANALYTICS_API_TOKEN` としてシークレット登録する。公開用の変数には入れない。
+- 初回集計後、記事の読了時間の横に累計 PV を表示する。累計と集計期間は既存の SESSION KV の `analytics:post-views:total` に期限なしで保存する。更新失敗時は前回の値を使う。KV を削除すると保持期間より前の累計は復元できない。集計にない記事や編集画面では表示しない。
+
 ## 代替: Vercel
 
 同じ Postgres と R2 のデータをそのまま使える。変更点:
