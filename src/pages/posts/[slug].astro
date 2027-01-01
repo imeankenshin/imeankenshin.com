@@ -11,6 +11,9 @@ import Base from "@/layouts/Base.astro";
 import AnchoredBlock from "@/components/AnchoredBlock.astro";
 import { extractMessageBubbleText } from "@/plugins/message-bubble/message";
 import TableOfContents from "@/components/TableOfContents.astro";
+import { loadPostViews } from "@/utils/analytics";
+import { previewPosts } from "@/utils/preview-posts";
+import ViewCount from "@/components/ViewCount.astro";
 import { formatDate } from "@/utils/date";
 import { getTocHeadings, provideHeadingAnchors } from "@/utils/toc";
 
@@ -20,7 +23,9 @@ if (!slug) {
 	return Astro.rewrite("/404");
 }
 
-const { entry: post, cacheHint } = await getEmDashEntry("posts", slug);
+const { entry: cmsPost, cacheHint } = await getEmDashEntry("posts", slug);
+const sample = cmsPost ? undefined : previewPosts.find((post) => post.id === slug);
+const post = cmsPost ?? sample;
 
 if (!post) {
 	return Astro.rewrite("/404");
@@ -35,6 +40,9 @@ const currentId = post.data.id;
 const neighborCacheHints: (typeof cacheHint)[] = [];
 
 async function findNeighbor(direction: "older" | "newer") {
+	if (sample) {
+		return previewPosts[previewPosts.indexOf(sample) + (direction === "older" ? 1 : -1)];
+	}
 	if (!publishedAt) return undefined;
 	const where = {
 		published_at: direction === "older" ? { lte: publishedAt } : { gte: publishedAt },
@@ -56,7 +64,11 @@ async function findNeighbor(direction: "older" | "newer") {
 	return undefined;
 }
 
-const [older, newer] = await Promise.all([findNeighbor("older"), findNeighbor("newer")]);
+const [older, newer, views] = await Promise.all([
+	findNeighbor("older"),
+	findNeighbor("newer"),
+	sample ? sample.views : loadPostViews(Astro.url, [slug]).then((counts) => counts?.get(slug)),
+]);
 
 if (Astro.cache?.enabled) {
 	Astro.cache.set(cacheHint);
@@ -109,6 +121,7 @@ provideHeadingAnchors(Astro.request, headings);
 				)}
 				{post.data.publishedAt && " · "}
 				{readingMinutes} min read
+				{views && <ViewCount views={views} />}
 			</p>
 			<h1 class="display title">
 				<span class="marker" {...post.edit.title}>
@@ -138,6 +151,7 @@ provideHeadingAnchors(Astro.request, headings);
 		)}
 
 		<div class="prose" {...post.edit.content}>
+			{sample && <p>プレビュー用のサンプル記事です。閲覧数は架空のものです。</p>}
 			<PortableText value={post.data.content} components={{ block: AnchoredBlock }} />
 		</div>
 	</article>
