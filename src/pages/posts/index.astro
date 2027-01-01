@@ -2,18 +2,17 @@
 import { getEmDashCollection } from "emdash";
 import LiveSearch from "emdash/ui/search";
 import Base from "@/layouts/Base.astro";
+import { previewPosts } from "@/utils/preview-posts";
 import PostCard from "@/components/PostCard.astro";
 
 const cursor = Astro.url.searchParams.get("cursor") || undefined;
-const {
-	entries: posts,
-	cacheHint,
-	nextCursor,
-} = await getEmDashCollection("posts", {
+const { entries, cacheHint, nextCursor } = await getEmDashCollection("posts", {
 	orderBy: { published_at: "desc" },
 	limit: 20,
 	cursor,
 });
+const useSamples = !cursor && entries.length === 0 && previewPosts.length > 0;
+const posts = useSamples ? previewPosts : entries;
 if (Astro.cache?.enabled) Astro.cache.set(cacheHint);
 ---
 
@@ -23,21 +22,25 @@ if (Astro.cache?.enabled) Astro.cache.set(cacheHint);
 	</h1>
 	<p class="lead">技術のこと、日々のこと。思いついたままに書いています。</p>
 
-	<div class="post-search">
-		<LiveSearch
-			placeholder="記事を検索…"
-			collections={["posts"]}
-			routeMap={{ posts: "/posts/:slug" }}
-		>
-			<!-- クラス名は LiveSearch のスクリプトが要素を探すのに使うので変えない -->
-			<div slot="loading" class="emdash-live-search-loading">
-				検索中…
-			</div>
-			<div slot="no-results" class="emdash-live-search-no-results">
-				見つかりませんでした
-			</div>
-		</LiveSearch>
-	</div>
+	{useSamples ? (
+		<p class="lead">プレビュー用のサンプル記事です。閲覧数は架空のものです。</p>
+	) : (
+		<div class="post-search">
+			<LiveSearch
+				placeholder="記事を検索…"
+				collections={["posts"]}
+				routeMap={{ posts: "/posts/:slug" }}
+			>
+				<!-- クラス名は LiveSearch のスクリプトが要素を探すのに使うので変えない -->
+				<div slot="loading" class="emdash-live-search-loading">
+					検索中…
+				</div>
+				<div slot="no-results" class="emdash-live-search-no-results">
+					見つかりませんでした
+				</div>
+			</LiveSearch>
+		</div>
+	)}
 
 	{posts.length === 0 ? (
 		<p class="lead">まだ記事がありません。</p>

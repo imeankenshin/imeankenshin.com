@@ -154,6 +154,7 @@ PR ごとの Worker 名（`imeankenshin-com-pr-<番号>`）は `cloudflare.confi
 - DB は作成時点のコピーで、本番の編集や新しいメディアは自動同期しない。
   本番の R2 メディアも自動コピーしない。
 - プレビューでは本番の Cron Trigger は実行されない。
+- PR プレビューで公開記事がない場合、ブログ一覧にサンプル記事を 2 件表示する。記事ページ（`/posts/preview-walk` と `/posts/preview-notebook`）の累計 PV は固定のダミー値。DB や KV への書き込みは行わない。
 - URL は公開される。閲覧者を限定する場合は、プレビュー Worker に
   [Cloudflare Access](https://developers.cloudflare.com/workers/configuration/access/) を設定する。
 
