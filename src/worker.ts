@@ -1,11 +1,7 @@
 import handler, { createScheduledHandler, PluginBridge } from "@emdash-cms/cloudflare/worker";
 import { isPublicPreviewRequest } from "./utils/preview";
-import { refreshPostViews } from "./utils/post-views";
 
 export { PluginBridge };
-
-const generalCron = "0 0 * * *";
-const runEmDash = createScheduledHandler({ generalCron });
 
 export default {
 	...handler,
@@ -25,20 +21,5 @@ export default {
 		return response;
 	},
 	// cloudflare.config.ts の triggers.scheduled と同じ式にする（違う式の実行は無視される）
-	scheduled(controller, env, context) {
-		const { SESSION, ANALYTICS_ACCOUNT_ID, ANALYTICS_API_TOKEN } = env as Env & {
-			ANALYTICS_API_TOKEN?: string;
-		};
-		if (controller.cron === generalCron && ANALYTICS_ACCOUNT_ID && ANALYTICS_API_TOKEN) {
-			context.waitUntil(
-				refreshPostViews(
-					SESSION,
-					ANALYTICS_ACCOUNT_ID,
-					ANALYTICS_API_TOKEN,
-					controller.scheduledTime,
-				),
-			);
-		}
-		return runEmDash(controller, env, context);
-	},
+	scheduled: createScheduledHandler({ generalCron: "0 0 * * *" }),
 } satisfies ExportedHandler;

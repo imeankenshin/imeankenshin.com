@@ -2,16 +2,13 @@
 // 記事一覧の 1 件（サムネイル + 日付・タイトル・抜粋）。ブログ・タグ・カテゴリの一覧で共通
 import type { ContentEntry } from "emdash";
 import { Image } from "emdash/ui";
-import ViewCount from "@/components/ViewCount.astro";
-import type { PostViews } from "@/utils/post-views";
 import { formatDate } from "@/utils/date";
 
 interface Props {
 	post: ContentEntry<any>;
-	views?: PostViews;
 }
 
-const { post, views } = Astro.props;
+const { post } = Astro.props;
 const href = `/posts/${post.id}`;
 ---
 
@@ -26,15 +23,10 @@ const href = `/posts/${post.id}`;
 		)}
 	</a>
 	<div class="summary">
-		{(post.data.publishedAt || views) && (
-			<div class="mono-meta">
-				{post.data.publishedAt && (
-					<time datetime={post.data.publishedAt.toISOString()}>
-						{formatDate(post.data.publishedAt)}
-					</time>
-				)}
-				{views && <ViewCount views={views} />}
-			</div>
+		{post.data.publishedAt && (
+			<time class="mono-meta" datetime={post.data.publishedAt.toISOString()}>
+				{formatDate(post.data.publishedAt)}
+			</time>
 		)}
 		<h2>
 			<a href={href} {...post.edit.title}>
@@ -80,11 +72,6 @@ const href = `/posts/${post.id}`;
 		color: var(--faint);
 		font: 0.6875rem var(--font-mono);
 		letter-spacing: 0.1em;
-	}
-	.mono-meta {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.25rem;
 	}
 	.summary {
 		display: flex;

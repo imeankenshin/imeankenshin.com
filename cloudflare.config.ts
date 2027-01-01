@@ -49,7 +49,6 @@ export default defineConfig((ctx) => {
 					// 変更するときは src/worker.ts の generalCron も同じ式にする。
 					triggers: [triggers.scheduled({ schedule: "0 0 * * *" })],
 					env: {
-						ANALYTICS_ACCOUNT_ID: bindings.text(process.env.CLOUDFLARE_ACCOUNT_ID ?? ""),
 						HYPERDRIVE: bindings.hyperdrive({
 							// `pnpm cf:hyperdrive:create` で作成した ID
 							id: "e3208792404e485fa51315ad5dbe09d2",

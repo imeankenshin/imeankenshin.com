@@ -36,7 +36,6 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm build
         env:
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           # Cloudflare Web Analytics site token, inlined into the HTML at build time (public, not a secret)
           PUBLIC_CF_WEB_ANALYTICS_TOKEN: ${{ vars.PUBLIC_CF_WEB_ANALYTICS_TOKEN }}
       # pnpm build の Build Output（.cloudflare/output）をそのまま公開する。

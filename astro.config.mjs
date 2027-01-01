@@ -123,8 +123,6 @@ export default defineConfig({
 	],
 	devToolbar: { enabled: false },
 	vite: {
-		// 記事の PV 用の動的 import は Worker が解決する。他のアダプタでもビルド可能にする。
-		build: { rolldownOptions: { external: ["cloudflare:workers"] } },
 		// pg は CommonJS のため、開発時の Worker ランタイムでは事前バンドルが必要
 		// （ないと "require is not defined" で 500 になる）
 		environments: {
